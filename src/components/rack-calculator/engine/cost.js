@@ -20,13 +20,12 @@ export function shoppingList(lines) {
   })
 }
 
-export function totals(rows, customers, coins) {
+export function totals(rows, customers) {
   const cost = rows.reduce((s, r) => s + r.total, 0)
   return {
     cost,
     upkeepPerHour: rows.reduce((s, r) => s + r.upkeepPerHour, 0),
     unlockXp: Math.max(0, ...rows.map((r) => r.unlockXp)),
     reputation: Math.max(0, ...customers.map((c) => c.reputation ?? 0)),
-    shortfall: coins > 0 ? Math.max(0, cost - coins) : null,
   }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SERVER_LABELS } from '../engine/plan.js'
-import { DEVICE_COLOURS, FOCUS, PANEL, SERVER_COLOURS } from '../ui.js'
+import { DEVICE_COLOURS, FOCUS, PANEL, SERVER_COLOURS, coins } from '../ui.js'
 
 const DEVICE_NAMES = { access: 'Access switch', aggregation: 'Aggregation switch', core: 'Core switch', router: 'Router', firewall: 'Firewall', storageBox: 'Storage box', storageSwitch: 'Storage switch' }
 
@@ -41,6 +41,7 @@ export default function RacksTab({ result, game }) {
           <p className="text-sm text-gray-300 mb-3 tabular-nums">
             {result.repeated.slice(0, 3).map((g) => `${g.count} racks have the same contents as rack ${g.first + 1}`).join('; ')}.
             {' '}Build one of each in the Designer Room ({game.building.designerRoom.xpToUnlock.toLocaleString('en-GB')} XP to unlock, and building in there is free), save it as a configuration and buy the others from the shop ready-made.
+            {` A configuration costs ${game.building.designerRoom.configurationPriceFactor} times its devices and the rack comes with it, so it is the cheaper way for a rack holding under ${coins(game.rack.price / (game.building.designerRoom.configurationPriceFactor - 1))} coins of devices.`}
           </p>
         )}
         <div className="flex flex-wrap gap-2">

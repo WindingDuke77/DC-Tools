@@ -134,9 +134,8 @@ test('storage follows the tutorial: full box of the largest disks gives 268.8 TB
 test('custom requirements and an empty plan', () => {
   assert.equal(plan(game, { customers: [] }), null)
   assert.equal(plan(game, { customers: [{ name: 'Mine', apps: { gpu: 0 } }] }), null)
-  const p = plan(game, { customers: [{ name: 'Mine', basePorts: 20, apps: { gpu: 120000, risc: 50000 }, storageTB: 64 }], options: { coins: 1000 } })
+  const p = plan(game, { customers: [{ name: 'Mine', basePorts: 20, apps: { gpu: 120000, risc: 50000 }, storageTB: 64 }] })
   assert.deepEqual(p.customers[0].apps.map((a) => a.type), ['gpu', 'risc'])
-  assert.ok(p.totals.shortfall > 0)
   assert.equal(p.customers[0].storage.hbas, 2)
   assert.ok(row(p, game.storage.hba.key).qty === 2 && row(p, game.storage.box.key).qty === 1)
 })

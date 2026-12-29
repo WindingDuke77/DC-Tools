@@ -30,7 +30,7 @@ Pick one customer, or several to plan a whole data centre. The planner works out
 - Network sized from ports and bandwidth: access switches in the racks, aggregation and core only when needed, LACP links, SFP and QSFP modules
 - Service requests worked out from the order you sign customers, the way the game hands them out, with the router, the firewall and the DMZ wall they need
 - Storage requests: storage boxes, disks, HBA cards and storage switches by the game's SAN rules
-- Cost, upkeep per hour, the XP and reputation the plan needs, and an optional budget check
+- Cost, upkeep per hour, and the XP and reputation the plan needs
 - Floor space: racks per floor, when the second floor is needed, and an estimate of the walls to open
 - Racks with the same contents are pointed out, ready to save as one configuration in the Designer Room
 - Build steps you can tick off, saved plans and share links

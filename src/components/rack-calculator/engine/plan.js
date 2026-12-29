@@ -9,7 +9,7 @@ import { buildSteps } from './steps.js'
 import { planBuilding, repeatedRacks } from './building.js'
 
 export const SERVER_LABELS = { system: 'System X', risc: 'RISC', mainframe: 'Mainframe', gpu: 'GPU' }
-export const DEFAULT_OPTIONS = { strategy: 'cheapest', redundancy: false, networkRack: false, mixRacks: false, dualFabric: false, autoRequests: true, coins: 0 }
+export const DEFAULT_OPTIONS = { strategy: 'cheapest', redundancy: false, networkRack: false, mixRacks: false, dualFabric: false, autoRequests: true }
 
 // input.customers: [{ id } | { name, basePorts, apps: { system: iops, ... } }], each with optional storageTB,
 // subnetRequest, internetRequest. With options.autoRequests the requests come from each customer's place in the list
@@ -95,7 +95,7 @@ export function plan(game, input) {
     options, customers, racks, network, services, shopping, warnings, building, repeated: repeatedRacks(racks), dmzPrice: game.building.dmz.price,
     cables: { ...network.cables, fibre: (network.cables.fibre ?? 0) + storages.reduce((s, x) => s + x.fibreCables, 0) },
     totals: {
-      ...totals(shopping, customers, Number(options.coins) || 0),
+      ...totals(shopping, customers),
       servers, racks: racks.length, switches: network.access + network.aggregation + network.core,
       iops: customers.reduce((s, c) => s + c.apps.reduce((t, a) => t + a.servers.iops, 0), 0),
       iopsNeeded: customers.reduce((s, c) => s + c.apps.reduce((t, a) => t + a.iops, 0), 0),

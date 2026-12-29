@@ -200,12 +200,6 @@ export default function PlanInputs({ state }) {
         <Check label="Network rack" hint="Aggregation, core, router, firewall and storage in racks of their own" checked={input.options.networkRack} onChange={(v) => state.setOption('networkRack', v)} />
         <Check label="Share racks between customers" hint="Fewer racks, customers mixed in each" checked={input.options.mixRacks} onChange={(v) => state.setOption('mixRacks', v)} />
         {anyStorage && <Check label="Dual storage fabric" hint="Two separate sets of storage switches" checked={input.options.dualFabric} onChange={(v) => state.setOption('dualFabric', v)} />}
-        <label className="block text-sm text-gray-200 mt-2">
-          Your coins <span className="text-xs text-gray-400">(optional)</span>
-          <input type="text" inputMode="numeric" value={input.options.coins || ''} placeholder="Check the plan against a budget"
-            onChange={(e) => state.setOption('coins', Number(e.target.value.replace(/\D/g, '').slice(0, 12)))}
-            className={`${INPUT} w-full mt-1 tabular-nums`} />
-        </label>
       </section>
 
       <section className={`${PANEL} p-4`}>
@@ -228,9 +222,6 @@ export default function PlanInputs({ state }) {
               </li>
             ))}
           </ul>
-        )}
-        {input.options.coins > 0 && state.result?.totals.shortfall > 0 && (
-          <p className="mt-3 text-sm text-amber-300">Over budget: this plan costs {coins(state.result.totals.shortfall)} more than you have.</p>
         )}
       </section>
     </div>

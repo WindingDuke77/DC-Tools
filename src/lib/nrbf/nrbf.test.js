@@ -11,7 +11,7 @@ import {
   setPrimitiveArray, objectsOf, objectsByClass, plain,
 } from './nrbf.js'
 
-const baseSave = new Uint8Array(fs.readFileSync(new URL('../../../public/base.save', import.meta.url)))
+const baseSave = new Uint8Array(fs.readFileSync(new URL('./fixtures/base-pre-1.2.save', import.meta.url)))
 // The game's own saves, when this machine has them. They are only ever read.
 const savesDir = process.env.DATACENTER_SAVES ?? path.join(os.homedir(), 'AppData', 'LocalLow', 'Waseku', 'Data Center', 'saves')
 

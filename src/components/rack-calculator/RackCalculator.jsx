@@ -29,7 +29,7 @@ function Summary({ result }) {
   return (
     <>
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-        <Stat label="Cost" value={coins(t.cost)} detail={t.shortfall > 0 ? `${coins(t.shortfall)} over budget` : null} />
+        <Stat label="Cost" value={coins(t.cost)} />
         <Stat label="Servers" value={t.servers.toLocaleString('en-GB')} detail={`${t.iops.toLocaleString('en-GB')} IOPS`} />
         <Stat label="Racks" value={t.racks} detail={result.building.upstairs ? `${result.building.upstairs} on the second floor` : `of ${result.building.floors[0].rackMounts} places downstairs`} />
         <Stat label="Switches" value={t.switches} detail={[`${network.access} access`, network.aggregation && `${network.aggregation} aggregation`, network.core && `${network.core} core`].filter(Boolean).join(', ')} />

@@ -1,4 +1,4 @@
-// The form-to-save step on the save shipped with the site.
+// The form-to-save step, on a save from before game 1.2 (the fixture) and on the save shipped with the site.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -6,7 +6,7 @@ import { NO_EDITS, applyEdits } from './applyEdits.js'
 import { describe, openSave, saveBytes } from './saveModel.js'
 import { root } from '../../lib/nrbf/nrbf.js'
 
-const base = new Uint8Array(fs.readFileSync(new URL('../../../public/base.save', import.meta.url)))
+const base = new Uint8Array(fs.readFileSync(new URL('../../lib/nrbf/fixtures/base-pre-1.2.save', import.meta.url)))
 const { wallUids } = JSON.parse(fs.readFileSync(new URL('../../data/game.json', import.meta.url), 'utf8'))
 
 test('an untouched form gives back the same bytes and reports no change', () => {
@@ -52,6 +52,19 @@ test('walls can be opened one area at a time, and an area the save lacks is refu
   const out = applyEdits(base, { ...NO_EDITS, wallAreas: { 'ground floor': 'open' } }, wallUids, [ground, second])
   assert.equal(describe(openSave(out.bytes)).walls.open, Math.min(306, before.walls.total))
   assert.ok(out.changes.every((c) => /^(isWallOpened|openedWallUIDs)/.test(c.path)))
-  // The shipped save is from before the second floor.
+  // That save is from before the second floor.
   assert.throws(() => applyEdits(base, { ...NO_EDITS, wallAreas: { 'second floor': 'open' } }, wallUids, [ground, second]), /no second floor/)
+})
+
+test('the save shipped with the site is a new game from 1.2 and takes every area edit', () => {
+  const shipped = new Uint8Array(fs.readFileSync(new URL('../../../public/base.save', import.meta.url)))
+  const game = JSON.parse(fs.readFileSync(new URL('../../data/game.json', import.meta.url), 'utf8'))
+  const about = describe(openSave(shipped))
+  assert.deepEqual([about.coins, about.xp, about.walls.total, about.walls.open, about.walls.hasIdList, about.unlocks.length], [20000, 0, wallUids.length, 0, true, game.shopUnlocks.length + 1])
+  assert.deepEqual(applyEdits(shipped, { ...NO_EDITS }, wallUids).bytes, shipped)
+  const [ground, second] = game.building.floors
+  const areas = [{ name: 'ground floor', start: 0, count: ground.walls }, { name: 'second floor', start: ground.walls, count: second.walls }, { name: 'DMZ', start: ground.walls + second.walls, count: 1 }]
+  const out = applyEdits(shipped, { ...NO_EDITS, unlockAll: 'unlock', wallAreas: { 'second floor': 'open', DMZ: 'open' } }, wallUids, areas)
+  const after = describe(openSave(out.bytes))
+  assert.deepEqual([after.walls.open, after.walls.states[0], after.walls.states.at(-1), after.unlocks.every((u) => u.unlocked)], [second.walls + 1, false, true, true])
 })

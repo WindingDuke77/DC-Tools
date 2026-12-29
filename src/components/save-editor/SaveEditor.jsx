@@ -269,7 +269,7 @@ export default function SaveEditor() {
               <button onClick={() => picker.current.click()} className={PRIMARY}>Choose a save</button>
               <button onClick={openBase} className={QUIET}>Start from the base save</button>
             </div>
-            <p className="text-xs text-gray-400 mt-3">The base save is a fresh game from before version 1.2.</p>
+            <p className="text-xs text-gray-400 mt-3">The base save is a new game from version 1.2.</p>
           </div>
         )}
       </main>

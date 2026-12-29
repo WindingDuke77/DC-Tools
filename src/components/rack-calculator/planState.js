@@ -28,7 +28,6 @@ export function cleanPlan(raw, game) {
   // autoRequests is off for plans saved before it existed, so they keep the requests their owner ticked.
   for (const key of ['redundancy', 'networkRack', 'mixRacks', 'dualFabric', 'autoRequests']) options[key] = raw.options?.[key] === true
   if (['cheapest', 'fewest', '3u', '7u'].includes(raw.options?.strategy)) options.strategy = raw.options.strategy
-  options.coins = amount(raw.options?.coins)
   const done = Array.isArray(raw.done) ? raw.done.filter((s) => typeof s === 'string').slice(0, 500) : []
   return { customers, options, done }
 }
@@ -54,8 +53,7 @@ export const portable = (plan) => ({
   options: plan.options,
 })
 
-// The sender's coins stay out of the link: the budget is theirs, not the reader's.
-export const encode = (plan) => btoa(unescape(encodeURIComponent(JSON.stringify({ ...portable(plan), options: { ...plan.options, coins: 0 } }))))
+export const encode = (plan) => btoa(unescape(encodeURIComponent(JSON.stringify(portable(plan)))))
 export function decode(text) {
   try { return JSON.parse(decodeURIComponent(escape(atob(text)))) } catch { return null }
 }

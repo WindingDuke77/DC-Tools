@@ -13,7 +13,7 @@ import {
   resetCustomerTimers, resolveServiceRequests, clearTutorials, setSaveName, fullTimer,
 } from './saveModel.js'
 
-const baseSave = new Uint8Array(fs.readFileSync(new URL('../../../public/base.save', import.meta.url)))
+const baseSave = new Uint8Array(fs.readFileSync(new URL('../../lib/nrbf/fixtures/base-pre-1.2.save', import.meta.url)))
 const { wallUids } = JSON.parse(fs.readFileSync(new URL('../../data/game.json', import.meta.url), 'utf8'))
 // The game's own saves, when this machine has them. They are only ever read.
 const savesDir = process.env.DATACENTER_SAVES ?? path.join(os.homedir(), 'AppData', 'LocalLow', 'Waseku', 'Data Center', 'saves')
@@ -235,8 +235,10 @@ test('real saves: every edit changes only what it names', { skip: noSaves }, () 
 })
 
 test('newest current-build save: both wall lists stay consistent and designer-room-unlock is covered', { skip: noSaves }, (t) => {
-  const current = realSaves().filter((save) => describe(openSave(save.bytes)).walls.hasIdList).sort((a, b) => b.modified - a.modified)[0]
-  if (!current) return t.skip('no save from the current game build')
+  // A save with some walls open and some closed, so both directions can be tried; a brand new game has none open.
+  const mixed = ({ walls }) => walls.hasIdList && walls.states.includes(true) && walls.states.includes(false)
+  const current = realSaves().filter((save) => mixed(describe(openSave(save.bytes)))).sort((a, b) => b.modified - a.modified)[0]
+  if (!current) return t.skip('no save from the current game build with walls both open and closed')
   const { bytes } = current
   const before = describe(openSave(bytes))
   assert.equal(before.walls.total, wallUids.length, 'the wall list in src/data/game.json is for another game build')
