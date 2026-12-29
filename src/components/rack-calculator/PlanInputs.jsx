@@ -1,0 +1,201 @@
+import { useState } from 'react'
+import { SERVER_LABELS } from './engine/plan.js'
+import { FOCUS, INPUT, LABEL, PANEL, PRIMARY, QUIET, coins, iconUrl } from './ui.js'
+
+const TYPES = ['system', 'risc', 'mainframe', 'gpu']
+const totalIops = (apps) => Object.values(apps).reduce((s, a) => s + (typeof a === 'number' ? a : a.iops), 0)
+const short = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}k`)
+
+function Check({ label, hint, checked, onChange }) {
+  return (
+    <label className="flex items-start gap-2.5 cursor-pointer select-none py-1">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
+        className={`mt-0.5 w-4 h-4 rounded accent-indigo-500 ${FOCUS}`} />
+      <span>
+        <span className="block text-sm text-gray-200">{label}</span>
+        {hint && <span className="block text-xs text-gray-400">{hint}</span>}
+      </span>
+    </label>
+  )
+}
+
+function Logo({ icon, name }) {
+  const url = iconUrl(icon)
+  return url
+    ? <img src={url} alt="" className="w-8 h-8 rounded-full object-cover bg-gray-800 shrink-0" />
+    : <span aria-hidden="true" className="w-8 h-8 rounded-full bg-gray-800 text-gray-400 text-sm font-semibold grid place-items-center shrink-0">{name.slice(0, 1)}</span>
+}
+
+function Picker({ game, taken, onPick, onCustom }) {
+  const [search, setSearch] = useState('')
+  const list = game.customers.filter((c) => !taken.has(c.id) && c.name.toLowerCase().includes(search.toLowerCase()))
+  return (
+    <div className="mt-3 border border-gray-800 rounded-lg overflow-hidden">
+      <div className="p-2 border-b border-gray-800">
+        <input type="search" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customers"
+          aria-label="Search customers" className={`${INPUT} w-full`} />
+      </div>
+      <ul className="max-h-72 overflow-y-auto divide-y divide-gray-800">
+        {list.map((c) => (
+          <li key={c.id}>
+            <button onClick={() => onPick(c.id)} className={`w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-800 ${FOCUS}`}>
+              <Logo icon={c.icon} name={c.name} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-gray-100 truncate">{c.name}</span>
+                <span className="block text-xs text-gray-400 tabular-nums">{short(totalIops(c.apps))} IOPS, {c.reputation.toLocaleString('en-GB')} reputation</span>
+              </span>
+            </button>
+          </li>
+        ))}
+        {list.length === 0 && <li className="px-3 py-4 text-sm text-gray-400">No customer matches that search.</li>}
+      </ul>
+      <button onClick={onCustom} className={`w-full px-3 py-2.5 text-sm text-indigo-300 hover:bg-gray-800 border-t border-gray-800 text-left ${FOCUS}`}>
+        Enter my own IOPS instead
+      </button>
+    </div>
+  )
+}
+
+function CustomerCard({ game, entry, onPatch, onRemove }) {
+  const known = entry.id === undefined ? null : game.customers.find((c) => c.id === entry.id)
+  const name = known?.name ?? entry.name
+  const canStore = TYPES.some((t) => game.storage.hba.serverTypes.includes(t) && (known ? known.apps[t] : entry.apps[t]))
+  return (
+    <li className="border border-gray-800 rounded-lg p-3">
+      <div className="flex items-center gap-3">
+        <Logo icon={known?.icon} name={name} />
+        <div className="min-w-0 flex-1">
+          {known
+            ? <p className="text-sm font-medium text-gray-100 truncate">{name}</p>
+            : <input value={entry.name} onChange={(e) => onPatch({ name: e.target.value.slice(0, 40) })} aria-label="Name of this requirement" className={`${INPUT} w-full py-1`} />}
+          <p className="text-xs text-gray-400 tabular-nums">{short(totalIops(known ? known.apps : entry.apps))} IOPS{known ? `, ${known.basePorts}-port base` : ''}</p>
+        </div>
+        <button onClick={onRemove} aria-label={`Remove ${name}`} className={`text-gray-400 hover:text-white w-8 h-8 rounded-lg hover:bg-gray-800 text-lg leading-none ${FOCUS}`}>&times;</button>
+      </div>
+
+      {!known && (
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          {TYPES.map((t) => (
+            <label key={t} className="text-xs text-gray-400">
+              {SERVER_LABELS[t]} IOPS
+              <input type="text" inputMode="numeric" value={entry.apps[t] || ''} placeholder="0"
+                onChange={(e) => onPatch({ apps: { ...entry.apps, [t]: Number(e.target.value.replace(/\D/g, '').slice(0, 9)) } })}
+                className={`${INPUT} w-full mt-1 tabular-nums`} />
+            </label>
+          ))}
+          <label className="text-xs text-gray-400 col-span-2">
+            Customer base
+            <select value={entry.basePorts} onChange={(e) => onPatch({ basePorts: Number(e.target.value) })} className={`${INPUT} w-full mt-1`}>
+              <option value={4}>4 ports (early customers)</option>
+              <option value={20}>16 SFP + 4 QSFP ports</option>
+              <option value={32}>32 QSFP ports</option>
+            </select>
+          </label>
+        </div>
+      )}
+
+      <div className="mt-2 pt-2 border-t border-gray-800">
+        <Check label="Subnet request" hint="Needs a router" checked={entry.subnetRequest} onChange={(v) => onPatch({ subnetRequest: v })} />
+        <Check label="Internet access request" hint="Needs a router and a firewall" checked={entry.internetRequest} onChange={(v) => onPatch({ internetRequest: v })} />
+        {canStore && (
+          <label className="flex items-center justify-between gap-3 py-1 text-sm text-gray-200">
+            Storage request
+            <span className="flex items-center gap-1.5">
+              <input type="text" inputMode="numeric" value={entry.storageTB} placeholder="0" aria-label={`Storage for ${name} in TB`}
+                onChange={(e) => onPatch({ storageTB: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                className={`${INPUT} w-20 py-1 text-right tabular-nums`} />
+              <span className="text-xs text-gray-400">TB</span>
+            </span>
+          </label>
+        )}
+      </div>
+    </li>
+  )
+}
+
+export default function PlanInputs({ state }) {
+  const { game, input, saved } = state
+  const [picking, setPicking] = useState(input.customers.length === 0)
+  const [name, setName] = useState('')
+  const [copied, setCopied] = useState(false)
+  const taken = new Set(input.customers.map((c) => c.id).filter((id) => id !== undefined))
+  const anyStorage = input.customers.some((c) => Number(c.storageTB) > 0)
+
+  const share = () => navigator.clipboard.writeText(state.shareUrl()).then(() => {
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }).catch(() => {})
+
+  return (
+    <div className="space-y-4">
+      <section className={`${PANEL} p-4`}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className={LABEL}>Customers</h2>
+          <button onClick={() => setPicking((v) => !v)} aria-expanded={picking} className={picking ? QUIET : PRIMARY}>{picking ? 'Done' : 'Add customer'}</button>
+        </div>
+        {picking && (
+          <Picker game={game} taken={taken}
+            onPick={(id) => state.addCustomer(id)}
+            onCustom={() => { state.addCustom(); setPicking(false) }} />
+        )}
+        {input.customers.length > 0 && (
+          <ul className="space-y-2 mt-3">
+            {input.customers.map((entry) => (
+              <CustomerCard key={entry.uid} game={game} entry={entry}
+                onPatch={(changes) => state.patchCustomer(entry.uid, changes)} onRemove={() => state.removeCustomer(entry.uid)} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className={`${PANEL} p-4`}>
+        <h2 className={`${LABEL} mb-3`}>Build style</h2>
+        <label className="block text-sm text-gray-200 mb-2">
+          Servers
+          <select value={input.options.strategy} onChange={(e) => state.setOption('strategy', e.target.value)} className={`${INPUT} w-full mt-1`}>
+            <option value="cheapest">Cheapest mix</option>
+            <option value="fewest">Fewest servers</option>
+            <option value="3u">3U only</option>
+            <option value="7u">7U only</option>
+          </select>
+        </label>
+        <Check label="Redundancy" hint="Two access switches per rack and two links everywhere" checked={input.options.redundancy} onChange={(v) => state.setOption('redundancy', v)} />
+        <Check label="Network rack" hint="Aggregation, core, router, firewall and storage in racks of their own" checked={input.options.networkRack} onChange={(v) => state.setOption('networkRack', v)} />
+        <Check label="Share racks between customers" hint="Fewer racks, customers mixed in each" checked={input.options.mixRacks} onChange={(v) => state.setOption('mixRacks', v)} />
+        {anyStorage && <Check label="Dual storage fabric" hint="Two separate sets of storage switches" checked={input.options.dualFabric} onChange={(v) => state.setOption('dualFabric', v)} />}
+        <label className="block text-sm text-gray-200 mt-2">
+          Your coins <span className="text-xs text-gray-400">(optional)</span>
+          <input type="text" inputMode="numeric" value={input.options.coins || ''} placeholder="Check the plan against a budget"
+            onChange={(e) => state.setOption('coins', Number(e.target.value.replace(/\D/g, '').slice(0, 12)))}
+            className={`${INPUT} w-full mt-1 tabular-nums`} />
+        </label>
+      </section>
+
+      <section className={`${PANEL} p-4`}>
+        <h2 className={`${LABEL} mb-3`}>Save and share</h2>
+        <div className="flex gap-2">
+          <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder="Plan name" aria-label="Plan name" className={`${INPUT} min-w-0 flex-1`} />
+          <button disabled={!input.customers.length} onClick={() => { state.save(name.trim() || `Plan ${saved.length + 1}`); setName('') }} className={`${PRIMARY} disabled:opacity-40`}>Save</button>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-2">
+          <button disabled={!input.customers.length} onClick={share} className={`${QUIET} disabled:opacity-40`}>{copied ? 'Link copied' : 'Copy share link'}</button>
+          <button disabled={!input.customers.length} onClick={state.clear} className={`${QUIET} disabled:opacity-40`}>Start over</button>
+        </div>
+        {saved.length > 0 && (
+          <ul className="mt-3 divide-y divide-gray-800 border border-gray-800 rounded-lg max-h-56 overflow-y-auto">
+            {saved.map((entry) => (
+              <li key={entry.name} className="flex items-center gap-2 px-3 py-2">
+                <span className="min-w-0 flex-1 text-sm text-gray-200 truncate">{entry.name}</span>
+                <button onClick={() => state.loadSaved(entry)} className={`text-xs font-medium text-indigo-300 hover:text-indigo-200 px-1.5 py-1 rounded ${FOCUS}`}>Load</button>
+                <button onClick={() => state.deleteSaved(entry.name)} aria-label={`Delete ${entry.name}`} className={`text-xs font-medium text-gray-400 hover:text-red-300 px-1.5 py-1 rounded ${FOCUS}`}>Delete</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {input.options.coins > 0 && state.result?.totals.shortfall > 0 && (
+          <p className="mt-3 text-sm text-amber-300">Over budget: this plan costs {coins(state.result.totals.shortfall)} more than you have.</p>
+        )}
+      </section>
+    </div>
+  )
+}

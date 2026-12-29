@@ -1,0 +1,2017 @@
+{
+ "source": {
+  "buildId": "27229790"
+ },
+ "notes": [
+  "iops, Gbit figures and iopsPerGbit rest on two factors that are inferred, not read: speed x 100,000 = IOPS (the shop card of a 3U server says 5000 IOPS) and speed x 5 = Gbit/s (the module names say 10, 25 and 40 Gbps).",
+  "eolHours is the end of life the shop shows. Device prefabs carry a separate eolTime that differs for some items; which the game applies is not confirmed.",
+  "storage.parityDisks comes from the game's storage tutorial text, not from a stored value.",
+  "Usable IPs per app are not in the game files and are not exported."
+ ],
+ "iopsPerGbit": 20000,
+ "serverPortGbit": 1,
+ "customers": [
+  {
+   "id": 0,
+   "name": "Bermuda Triangle Backup",
+   "reputation": 0,
+   "difficulty": 1,
+   "finePerHour": 50,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 40000,
+     "usableIps": 13
+    }
+   },
+   "icon": "Bermuda Triangle Backup.png"
+  },
+  {
+   "id": 1,
+   "name": "Dad Joke Database",
+   "reputation": 10,
+   "difficulty": 1,
+   "finePerHour": 75,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 80000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Dad Joke Database.png"
+  },
+  {
+   "id": 2,
+   "name": "UFO Download Station",
+   "reputation": 20,
+   "difficulty": 2,
+   "finePerHour": 100,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    }
+   },
+   "icon": "UFO Download Station.png"
+  },
+  {
+   "id": 3,
+   "name": "TaxHeaven",
+   "reputation": 30,
+   "difficulty": 1,
+   "finePerHour": 150,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 120000,
+     "usableIps": 29
+    }
+   },
+   "icon": "TaxHeaven.png"
+  },
+  {
+   "id": 4,
+   "name": "FakeNews Daily",
+   "reputation": 40,
+   "difficulty": 1,
+   "finePerHour": 200,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 50000,
+     "usableIps": 13
+    }
+   },
+   "icon": "FakeNews Daily.png"
+  },
+  {
+   "id": 5,
+   "name": "Pollution Plus",
+   "reputation": 50,
+   "difficulty": 2,
+   "finePerHour": 250,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 70000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Pollution Plus.png"
+  },
+  {
+   "id": 6,
+   "name": "ClimateChange Industries",
+   "reputation": 60,
+   "difficulty": 2,
+   "finePerHour": 350,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 90000,
+     "usableIps": 29
+    }
+   },
+   "icon": "ClimateChange Industries.png"
+  },
+  {
+   "id": 7,
+   "name": "Probability Manufacturing",
+   "reputation": 75,
+   "difficulty": 3,
+   "finePerHour": 450,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 70000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 70000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Probability Manufacturing.png"
+  },
+  {
+   "id": 8,
+   "name": "Counterfeit Goods Distribution",
+   "reputation": 90,
+   "difficulty": 3,
+   "finePerHour": 600,
+   "basePorts": 4,
+   "baseFittedModules": 2,
+   "apps": {
+    "system": {
+     "iops": 120000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 80000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 90000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Counterfeit Goods Distribution.png"
+  },
+  {
+   "id": 9,
+   "name": "Madeep",
+   "reputation": 110,
+   "difficulty": 3,
+   "finePerHour": 800,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 110000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Madeep.png"
+  },
+  {
+   "id": 10,
+   "name": "Flat Earth Servers",
+   "reputation": 135,
+   "difficulty": 3,
+   "finePerHour": 1100,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 160000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 120000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 130000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Flat Earth Servers.png"
+  },
+  {
+   "id": 11,
+   "name": "Wealth Track",
+   "reputation": 165,
+   "difficulty": 3,
+   "finePerHour": 1400,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 80000,
+     "usableIps": 29
+    },
+    "gpu": {
+     "iops": 100000,
+     "usableIps": 29
+    }
+   },
+   "icon": "WealthTrack.png"
+  },
+  {
+   "id": 12,
+   "name": "Union Busters",
+   "reputation": 200,
+   "difficulty": 3,
+   "finePerHour": 1800,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 100000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 250000,
+     "usableIps": 61
+    },
+    "gpu": {
+     "iops": 100000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Union Busterers.png"
+  },
+  {
+   "id": 13,
+   "name": "Existential Crisis Cloud",
+   "reputation": 240,
+   "difficulty": 3,
+   "finePerHour": 2300,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 120000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 120000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 120000,
+     "usableIps": 29
+    },
+    "gpu": {
+     "iops": 270000,
+     "usableIps": 61
+    }
+   },
+   "icon": "Existential Crisis Cloud.png"
+  },
+  {
+   "id": 14,
+   "name": "Ludus",
+   "reputation": 285,
+   "difficulty": 3,
+   "finePerHour": 3000,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "gpu": {
+     "iops": 140000,
+     "usableIps": 29
+    }
+   },
+   "icon": "RandR.png"
+  },
+  {
+   "id": 15,
+   "name": "Healthcare Denial",
+   "reputation": 340,
+   "difficulty": 3,
+   "finePerHour": 3700,
+   "basePorts": 20,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 160000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 320000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 160000,
+     "usableIps": 61
+    },
+    "gpu": {
+     "iops": 160000,
+     "usableIps": 61
+    }
+   },
+   "icon": "Healthcare Denial.png"
+  },
+  {
+   "id": 16,
+   "name": "StudentHub",
+   "reputation": 405,
+   "difficulty": 3,
+   "finePerHour": 4500,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 180000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 180000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 360000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 180000,
+     "usableIps": 61
+    }
+   },
+   "icon": "StudentHub.png"
+  },
+  {
+   "id": 17,
+   "name": "Houseplant Emotional Support",
+   "reputation": 480,
+   "difficulty": 3,
+   "finePerHour": 5400,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "gpu": {
+     "iops": 350000,
+     "usableIps": 125
+    }
+   },
+   "icon": "Houseplant Emotional Support.png"
+  },
+  {
+   "id": 18,
+   "name": "SockFetish Digital",
+   "reputation": 570,
+   "difficulty": 4,
+   "finePerHour": 6500,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 500000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "gpu": {
+     "iops": 100000,
+     "usableIps": 29
+    }
+   },
+   "icon": "SockFetish Digital.png"
+  },
+  {
+   "id": 19,
+   "name": "Midlife Crisis Consulting",
+   "reputation": 675,
+   "difficulty": 4,
+   "finePerHour": 6500,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 240000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 500000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 240000,
+     "usableIps": 61
+    },
+    "gpu": {
+     "iops": 120000,
+     "usableIps": 29
+    }
+   },
+   "icon": "Midlife Crisis Consulting.png"
+  },
+  {
+   "id": 20,
+   "name": "SimpeHub Premium",
+   "reputation": 800,
+   "difficulty": 4,
+   "finePerHour": 7700,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 240000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "mainframe": {
+     "iops": 600000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 240000,
+     "usableIps": 61
+    }
+   },
+   "icon": "SimpeHub Premium.png"
+  },
+  {
+   "id": 21,
+   "name": "Motivational Sloth Network",
+   "reputation": 950,
+   "difficulty": 3,
+   "finePerHour": 9000,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 220000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 280000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "gpu": {
+     "iops": 600000,
+     "usableIps": 125
+    }
+   },
+   "icon": "Motivational Sloth Network.png"
+  },
+  {
+   "id": 22,
+   "name": "RoboticsHub",
+   "reputation": 1120,
+   "difficulty": 3,
+   "finePerHour": 10500,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 440000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 320000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 320000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 320000,
+     "usableIps": 125
+    }
+   },
+   "icon": "RoboticsHub.png"
+  },
+  {
+   "id": 23,
+   "name": "Make Mie",
+   "reputation": 1320,
+   "difficulty": 3,
+   "finePerHour": 12000,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "risc": {
+     "iops": 670000,
+     "usableIps": 253
+    },
+    "mainframe": {
+     "iops": 340000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 340000,
+     "usableIps": 125
+    }
+   },
+   "icon": "MAkeMie.png"
+  },
+  {
+   "id": 24,
+   "name": "Aero Dynasty",
+   "reputation": 1560,
+   "difficulty": 3,
+   "finePerHour": 13800,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 250000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 350000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 640000,
+     "usableIps": 253
+    },
+    "gpu": {
+     "iops": 350000,
+     "usableIps": 125
+    }
+   },
+   "icon": "AeroDynasty.png"
+  },
+  {
+   "id": 25,
+   "name": "Standard",
+   "reputation": 1840,
+   "difficulty": 3,
+   "finePerHour": 15600,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 400000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 660000,
+     "usableIps": 253
+    }
+   },
+   "icon": "Standard.png"
+  },
+  {
+   "id": 26,
+   "name": "Richards and Richards",
+   "reputation": 2180,
+   "difficulty": 3,
+   "finePerHour": 17700,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 700000,
+     "usableIps": 253
+    },
+    "risc": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 300000,
+     "usableIps": 125
+    }
+   },
+   "icon": "RandR.png"
+  },
+  {
+   "id": 27,
+   "name": "Dewey Cheatem",
+   "reputation": 2580,
+   "difficulty": 3,
+   "finePerHour": 19800,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 900000,
+     "usableIps": 253
+    },
+    "mainframe": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 300000,
+     "usableIps": 125
+    }
+   },
+   "icon": "DeweyCheatem.png"
+  },
+  {
+   "id": 28,
+   "name": "AeroSpace",
+   "reputation": 3050,
+   "difficulty": 3,
+   "finePerHour": 22200,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 240000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 240000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 1040000,
+     "usableIps": 253
+    },
+    "gpu": {
+     "iops": 300000,
+     "usableIps": 125
+    }
+   },
+   "icon": "Aerospace.png"
+  },
+  {
+   "id": 29,
+   "name": "Bull and Bearly",
+   "reputation": 3600,
+   "difficulty": 3,
+   "finePerHour": 24600,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 800000,
+     "usableIps": 253
+    }
+   },
+   "icon": "Bull and bearly.png"
+  },
+  {
+   "id": 30,
+   "name": "Waseku",
+   "reputation": 4250,
+   "difficulty": 3,
+   "finePerHour": 27300,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 500000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 440000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 440000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 440000,
+     "usableIps": 125
+    }
+   },
+   "icon": "Waseku.png"
+  },
+  {
+   "id": 31,
+   "name": "Sweatshop Efficiency",
+   "reputation": 5020,
+   "difficulty": 3,
+   "finePerHour": 30300,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 360000,
+     "usableIps": 125
+    },
+    "risc": {
+     "iops": 1000000,
+     "usableIps": 253
+    },
+    "mainframe": {
+     "iops": 140000,
+     "usableIps": 29
+    },
+    "gpu": {
+     "iops": 360000,
+     "usableIps": 125
+    }
+   },
+   "icon": "Sweatshop Efficiency.png"
+  },
+  {
+   "id": 32,
+   "name": "Pyramid Power",
+   "reputation": 5930,
+   "difficulty": 3,
+   "finePerHour": 33600,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 240000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "mainframe": {
+     "iops": 1000000,
+     "usableIps": 253
+    },
+    "gpu": {
+     "iops": 400000,
+     "usableIps": 125
+    }
+   },
+   "icon": "Pyramid Power.png"
+  },
+  {
+   "id": 33,
+   "name": "EvilCorp",
+   "reputation": 7000,
+   "difficulty": 3,
+   "finePerHour": 41100,
+   "basePorts": 32,
+   "baseFittedModules": 0,
+   "apps": {
+    "system": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "risc": {
+     "iops": 200000,
+     "usableIps": 61
+    },
+    "mainframe": {
+     "iops": 300000,
+     "usableIps": 125
+    },
+    "gpu": {
+     "iops": 1280000,
+     "usableIps": 253
+    }
+   },
+   "icon": "EvilCorp.png"
+  }
+ ],
+ "servers": {
+  "system": {
+   "3u": {
+    "key": "Server_Yellow1",
+    "price": 400,
+    "unlockXp": 0,
+    "eolHours": 4,
+    "iops": 5000,
+    "sizeU": 3
+   },
+   "7u": {
+    "key": "Server_Yellow2",
+    "price": 1600,
+    "unlockXp": 2200,
+    "eolHours": 4,
+    "iops": 12000,
+    "sizeU": 7
+   }
+  },
+  "risc": {
+   "3u": {
+    "key": "Server_Blue1",
+    "price": 450,
+    "unlockXp": 100,
+    "eolHours": 5,
+    "iops": 5000,
+    "sizeU": 3
+   },
+   "7u": {
+    "key": "Server_Blue2",
+    "price": 1750,
+    "unlockXp": 3000,
+    "eolHours": 5,
+    "iops": 12000,
+    "sizeU": 7
+   }
+  },
+  "mainframe": {
+   "3u": {
+    "key": "Server_Purple1",
+    "price": 850,
+    "unlockXp": 480,
+    "eolHours": 7,
+    "iops": 5000,
+    "sizeU": 3
+   },
+   "7u": {
+    "key": "Server_Purple2",
+    "price": 2000,
+    "unlockXp": 6500,
+    "eolHours": 7,
+    "iops": 12000,
+    "sizeU": 7
+   }
+  },
+  "gpu": {
+   "3u": {
+    "key": "Server_Green1",
+    "price": 550,
+    "unlockXp": 350,
+    "eolHours": 3,
+    "iops": 5000,
+    "sizeU": 3
+   },
+   "7u": {
+    "key": "Server_Green2",
+    "price": 2200,
+    "unlockXp": 5500,
+    "eolHours": 3,
+    "iops": 12000,
+    "sizeU": 7
+   }
+  }
+ },
+ "switches": {
+  "access": {
+   "key": "Switch_16RJ",
+   "price": 250,
+   "unlockXp": 0,
+   "eolHours": 4,
+   "name": "16 x RJ45 switch",
+   "sizeU": 1,
+   "rj45": 16,
+   "sfp": 0,
+   "qsfp": 0,
+   "rj45Gbit": 10
+  },
+  "sfp4": {
+   "key": "Switch_4SFP",
+   "price": 400,
+   "unlockXp": 400,
+   "eolHours": 4,
+   "name": "4 x SFP switch",
+   "sizeU": 1,
+   "rj45": 0,
+   "sfp": 4,
+   "qsfp": 0
+  },
+  "aggregation": {
+   "key": "Switch_4QSFP_16SFP",
+   "price": 3500,
+   "unlockXp": 2100,
+   "eolHours": 4,
+   "name": "16 x SFP + 4 x QSFP switch",
+   "sizeU": 1,
+   "rj45": 0,
+   "sfp": 16,
+   "qsfp": 4
+  },
+  "core": {
+   "key": "Switch_32QSFP",
+   "price": 3800,
+   "unlockXp": 2500,
+   "eolHours": 4,
+   "name": "32 x QSFP switch",
+   "sizeU": 1,
+   "rj45": 0,
+   "sfp": 0,
+   "qsfp": 32
+  },
+  "router": {
+   "key": "Router_4QSFP_16SFP 1",
+   "price": 12000,
+   "unlockXp": 700,
+   "eolHours": 6,
+   "name": "Router",
+   "sizeU": 1,
+   "rj45": 0,
+   "sfp": 16,
+   "qsfp": 4
+  },
+  "firewall": {
+   "key": "Firewall_4QSFP_16SFP 2",
+   "price": 12000,
+   "unlockXp": 700,
+   "eolHours": 6,
+   "name": "Firewall",
+   "sizeU": 1,
+   "rj45": 0,
+   "sfp": 16,
+   "qsfp": 4
+  }
+ },
+ "modules": {
+  "sfpRj45": {
+   "key": "SFP_RJ45",
+   "price": 250,
+   "unlockXp": 500,
+   "name": "SFP+ Module RJ45 10Gbps",
+   "slot": "sfp",
+   "gbit": 10,
+   "medium": "copper",
+   "packSize": 5
+  },
+  "sfpFiber10": {
+   "key": "SFP_Fiber10",
+   "price": 350,
+   "unlockXp": 700,
+   "name": "SFP+ Module Fiber 10Gbps",
+   "slot": "sfp",
+   "gbit": 10,
+   "medium": "fibre",
+   "packSize": 5
+  },
+  "sfpFiber25": {
+   "key": "SFP_Fiber25",
+   "price": 900,
+   "unlockXp": 1200,
+   "name": "SFP28 Module Fiber 25Gbps",
+   "slot": "sfp",
+   "gbit": 25,
+   "medium": "fibre",
+   "packSize": 5
+  },
+  "qsfpFiber40": {
+   "key": "SFP_Fiber40",
+   "price": 1500,
+   "unlockXp": 2400,
+   "name": "QSFP+ Module Fiber 40Gbps",
+   "slot": "qsfp",
+   "gbit": 40,
+   "medium": "fibre",
+   "packSize": 5
+  }
+ },
+ "rack": {
+  "key": "Rack47U",
+  "price": 1250,
+  "unlockXp": 0,
+  "name": "Rack 47U",
+  "sizeU": 47
+ },
+ "patchPanels": [
+  {
+   "key": "PatchPanel_18RJ",
+   "price": 250,
+   "unlockXp": 0,
+   "name": "Patch panel RJ45",
+   "sizeU": 2,
+   "rj45": 36,
+   "fibre": 0
+  },
+  {
+   "key": "PatchPanel_18 Combo",
+   "price": 450,
+   "unlockXp": 500,
+   "name": "Patch panel Combo",
+   "sizeU": 2,
+   "rj45": 20,
+   "fibre": 16
+  },
+  {
+   "key": "PatchPanel_18 Fiber",
+   "price": 450,
+   "unlockXp": 500,
+   "name": "Patch panel Fiber",
+   "sizeU": 2,
+   "rj45": 0,
+   "fibre": 36
+  }
+ ],
+ "storage": {
+  "disks": [
+   {
+    "key": "StorageDisk480GB",
+    "price": 400,
+    "unlockXp": 500,
+    "name": "Storage Disk 480GB",
+    "gb": 480
+   },
+   {
+    "key": "StorageDisk960GB",
+    "price": 900,
+    "unlockXp": 1000,
+    "name": "Storage Disk 960GB",
+    "gb": 960
+   },
+   {
+    "key": "StorageDisk1.92TB",
+    "price": 2000,
+    "unlockXp": 1500,
+    "name": "Storage Disk 1.92TB",
+    "gb": 1920
+   },
+   {
+    "key": "StorageDisk3.84TB",
+    "price": 4500,
+    "unlockXp": 2000,
+    "name": "Storage Disk 3.84TB",
+    "gb": 3840
+   },
+   {
+    "key": "StorageDisk7.68TB",
+    "price": 11000,
+    "unlockXp": 2500,
+    "name": "Storage Disk 7.68TB",
+    "gb": 7680
+   }
+  ],
+  "box": {
+   "key": "StorageBox3U",
+   "price": 15000,
+   "unlockXp": 1000,
+   "name": "Storage Box 3U",
+   "sizeU": 3,
+   "slots": 16,
+   "ports": 8,
+   "portGbit": 32
+  },
+  "hba": {
+   "key": "StorageHBA",
+   "price": 1500,
+   "unlockXp": 500,
+   "name": "Storage HBA Card",
+   "ports": 2,
+   "portGbit": 16,
+   "serverTypes": [
+    "system",
+    "risc"
+   ]
+  },
+  "switch": {
+   "key": "StorageSwitch",
+   "price": 12000,
+   "unlockXp": 1000,
+   "name": "Storage Switch 16 x Fiber",
+   "sizeU": 1,
+   "ports": 16,
+   "portGbit": 32
+  },
+  "minDisksForRaid": 6,
+  "parityDisks": 2,
+  "dataReductionRatio": 2.5,
+  "gbitPerTB": 1
+ },
+ "serviceRequests": {
+  "reward": 10000,
+  "incomePenaltyPerOpen": 0.25,
+  "networkFirstCustomer": 18,
+  "storageFirstCustomer": 10,
+  "storageMinTB": 256,
+  "storageTBPerAppValue": 20
+ },
+ "shopUnlocks": [
+  {
+   "guid": "83acf249-b007-4640-b59b-856aa8b0b51c",
+   "key": "Cable_CopperBlack",
+   "name": "Cable copper CAT6E black"
+  },
+  {
+   "guid": "d3f41ba8-daf3-4975-8c39-67ae229e3857",
+   "key": "Cable_CopperCustom",
+   "name": "Cable copper CAT6E custom color"
+  },
+  {
+   "guid": "5da41b47-5996-4947-aae5-3f3cfb91bcae",
+   "key": "Cable_CopperGray",
+   "name": "Cable copper CAT6E gray"
+  },
+  {
+   "guid": "14afe83a-3904-453b-9a39-e71c32116e43",
+   "key": "Cable_Copperblue",
+   "name": "Cable copper CAT6E blue"
+  },
+  {
+   "guid": "0b4e6467-03ae-4010-bce2-42c018ff45cd",
+   "key": "Cable_Fiber1Custom",
+   "name": "Cable fiber 1 lane Custom Color"
+  },
+  {
+   "guid": "6e2155eb-0c78-405a-a810-d565c2a11734",
+   "key": "Cable_Fiber1Green",
+   "name": "Cable fiber 1 lane green"
+  },
+  {
+   "guid": "46153ae9-8d2f-4ca1-a7a0-248827098214",
+   "key": "Cable_Fiber4Custom",
+   "name": "Cable fiber 4 lanes (QSFP) Custom Color"
+  },
+  {
+   "guid": "1c5c004e-d4ef-4b54-ae73-42aa0a6a7a7e",
+   "key": "Cable_Fiber4Yellow 1",
+   "name": "Cable fiber 4 lanes (QSFP) yellow"
+  },
+  {
+   "guid": "f31ee612-5257-4373-b3ba-0077efab3a50",
+   "key": "Firewall_4QSFP_16SFP 2",
+   "name": "Firewall"
+  },
+  {
+   "guid": "8167b714-bbfc-43dd-9228-84195e3869bf",
+   "key": "PatchPanel_18 Combo",
+   "name": "Patch panel Combo"
+  },
+  {
+   "guid": "9367bf3a-cc93-4fb7-8850-b65a085f28f1",
+   "key": "PatchPanel_18 Fiber",
+   "name": "Patch panel Fiber"
+  },
+  {
+   "guid": "2f0c42ea-a7c4-4be6-aabd-1b5b3c04c37f",
+   "key": "PatchPanel_18RJ",
+   "name": "Patch panel RJ45"
+  },
+  {
+   "guid": "fe1e70f2-fde0-49b1-bc64-cc65356ba8b3",
+   "key": "Rack47U",
+   "name": "Lanberg Rack Cabinet 19\" 47U/800X800"
+  },
+  {
+   "guid": "b45f2864-22fb-488e-aca8-d6862619d8a7",
+   "key": "Rack47U custom color",
+   "name": "Lanberg Rack Cabinet 19\" Custom color"
+  },
+  {
+   "guid": "35ef8011-51af-4b28-8f89-b4407089a7b8",
+   "key": "Router_4QSFP_16SFP 1",
+   "name": "Router"
+  },
+  {
+   "guid": "8f2c08aa-fff4-494b-b844-ab19ad7f28ae",
+   "key": "SFP_Fiber10",
+   "name": "5x SFP+ Module Fiber 10Gbps"
+  },
+  {
+   "guid": "bbc84df1-348b-412f-88a6-3abac0f9fea0",
+   "key": "SFP_Fiber25",
+   "name": "5x SFP28 Module Fiber 25Gbps"
+  },
+  {
+   "guid": "327e8c97-1ffa-4f6a-895f-f5996bc12b47",
+   "key": "SFP_Fiber40",
+   "name": "5x QSFP+ Module Fiber 40Gbps"
+  },
+  {
+   "guid": "e1344277-1670-4221-ba88-a53fc18fd084",
+   "key": "SFP_RJ45",
+   "name": "5x SFP+ Module RJ45 10Gbps"
+  },
+  {
+   "guid": "70a162d1-a836-44ac-80ec-77196288d474",
+   "key": "Server_Blue1",
+   "name": "Server_Blue1"
+  },
+  {
+   "guid": "27b2b83c-fda4-4e4d-b605-3e5eb9af7e89",
+   "key": "Server_Blue2",
+   "name": "Server_Blue2"
+  },
+  {
+   "guid": "4f82a933-d8cd-4258-a85c-1dd27db5f0de",
+   "key": "Server_Green1",
+   "name": "Server_Green1"
+  },
+  {
+   "guid": "bd9885a6-71db-49f4-8038-ce9573346ae6",
+   "key": "Server_Green2",
+   "name": "Server_Green2"
+  },
+  {
+   "guid": "ea99fdc7-460a-48cd-a4b7-196f35ee8167",
+   "key": "Server_Purple1",
+   "name": "Server_Purple1"
+  },
+  {
+   "guid": "9a0b2b13-783b-47fe-839a-0209d8a0a34d",
+   "key": "Server_Purple2",
+   "name": "Server_Purple2"
+  },
+  {
+   "guid": "5ddd8dba-1499-48dc-b64c-b4900e13b5f7",
+   "key": "Server_Yellow1",
+   "name": "Server_Yellow1"
+  },
+  {
+   "guid": "86a1ae63-a35b-4b4b-b000-e150823a7fc3",
+   "key": "Server_Yellow2",
+   "name": "Server_Yellow2"
+  },
+  {
+   "guid": "3e2050c2-1aab-4541-8f17-a89979d569ed",
+   "key": "StorageBox3U",
+   "name": "Storage Box 3U"
+  },
+  {
+   "guid": "8eab2ccd-1d72-4ae7-9ce6-c2a4ed5e080f",
+   "key": "StorageDisk1.92TB",
+   "name": "Storage Disk 1.92TB"
+  },
+  {
+   "guid": "49bd6a51-f393-401e-9450-aa42d0ff3bbb",
+   "key": "StorageDisk3.84TB",
+   "name": "Storage Disk 3.84TB"
+  },
+  {
+   "guid": "7fb7c0b7-edde-4fb7-925b-d613d3854d80",
+   "key": "StorageDisk480GB",
+   "name": "Storage Disk 480GB"
+  },
+  {
+   "guid": "a29c83d8-848a-4f97-aefb-1992c1ddcde4",
+   "key": "StorageDisk7.68TB",
+   "name": "Storage Disk 7.68TB"
+  },
+  {
+   "guid": "72cce472-5e68-42dc-a775-73425dcdab30",
+   "key": "StorageDisk960GB",
+   "name": "Storage Disk 960GB"
+  },
+  {
+   "guid": "456e23e2-c5b1-4748-86f5-99a25ffdb5a4",
+   "key": "StorageHBA",
+   "name": "Storage HBA Card"
+  },
+  {
+   "guid": "b6c7326c-802e-4704-b55c-c27a46ae8a3b",
+   "key": "StorageSwitch",
+   "name": "Storage Switch 16 x Fiber"
+  },
+  {
+   "guid": "98cb6be7-1685-4d66-b614-fc503abde37a",
+   "key": "Switch_16RJ",
+   "name": "Switch_16RJ"
+  },
+  {
+   "guid": "cab7be23-16b1-4742-acc8-92d5aa532fbc",
+   "key": "Switch_32QSFP",
+   "name": "Switch_32QSFP"
+  },
+  {
+   "guid": "2527784f-70b8-4830-8500-4f6bac468c14",
+   "key": "Switch_4QSFP_16SFP",
+   "name": "Switch_4QSFP_16SFP"
+  },
+  {
+   "guid": "67e530fc-70e3-4a19-aa4b-43bd6d798a3b",
+   "key": "Switch_4SFP",
+   "name": "Switch_4SFP"
+  },
+  {
+   "guid": "e41170e2-965f-4496-8695-8d26c431a3e9",
+   "key": "WasteCan",
+   "name": "Waste Can"
+  }
+ ],
+ "wallUids": [
+  -1238697434,
+  1320116214,
+  -1441566946,
+  -123161916,
+  53528858,
+  9049627,
+  1171147007,
+  -428777272,
+  1171143939,
+  1044148711,
+  -1448617260,
+  -909288246,
+  -1057139116,
+  376337893,
+  -419922366,
+  -277309016,
+  250793154,
+  1005904910,
+  -1453892534,
+  2051634293,
+  -977090751,
+  -1417206738,
+  -340009327,
+  496707178,
+  -351248373,
+  -2076187594,
+  1125531868,
+  -572015883,
+  1726451282,
+  1277518667,
+  1584627178,
+  -1284874773,
+  1873268495,
+  1482757265,
+  387029242,
+  1235913278,
+  -97798039,
+  257060159,
+  -519589924,
+  630569354,
+  1207944929,
+  -1410242591,
+  -450181175,
+  -854414293,
+  -807691436,
+  705230650,
+  -108579523,
+  -1722485564,
+  605528575,
+  1050150249,
+  -1273717095,
+  591820900,
+  1803155199,
+  1815142580,
+  1167169672,
+  292975564,
+  -65253383,
+  -220622885,
+  1065974701,
+  -987672321,
+  -1075475957,
+  177903586,
+  2073241096,
+  -1578346884,
+  620205961,
+  1107995723,
+  -1908154407,
+  -1297658653,
+  -743556993,
+  -894125624,
+  1393655455,
+  -1271847656,
+  -562093547,
+  -2025094467,
+  -1463031857,
+  -571554982,
+  1146514566,
+  -1584543365,
+  -348441008,
+  1748524123,
+  1453964823,
+  -1333693411,
+  1297600797,
+  -1986463213,
+  -555346327,
+  628417874,
+  -736003750,
+  -47703497,
+  553144658,
+  -2043740527,
+  -347529752,
+  -1698774479,
+  1180381649,
+  -1396962629,
+  -180080453,
+  28127282,
+  224494869,
+  -978152731,
+  2015621274,
+  -1905330740,
+  -1927756709,
+  2146094952,
+  -480004935,
+  -121570771,
+  642206266,
+  -1525624494,
+  -933710669,
+  -1182745744,
+  1957865449,
+  -1493671784,
+  -554726623,
+  829555378,
+  397605666,
+  1757897385,
+  327585736,
+  1375955406,
+  -207115631,
+  -1648736007,
+  -1990517820,
+  2105688347,
+  -311298412,
+  1549739943,
+  -8966018,
+  -1313328187,
+  -226822979,
+  -593545876,
+  -195323065,
+  1146218560,
+  -345278210,
+  1827260317,
+  2112268785,
+  1161217943,
+  3368661,
+  -1948155711,
+  -836755384,
+  -1550071090,
+  1372556953,
+  641765336,
+  1411160592,
+  -1441599233,
+  1282268965,
+  265892743,
+  -1891950080,
+  1454011899,
+  144444539,
+  -886348393,
+  1946276189,
+  -1160688358,
+  362025386,
+  -1772485577,
+  464677411,
+  -589965814,
+  -619496468,
+  -1516786437,
+  -1045428735,
+  1861086131,
+  -1956649112,
+  -1548601582,
+  1603511770,
+  2072138397,
+  -1904469818,
+  1361249418,
+  2057995892,
+  1052265480,
+  -1272056704,
+  -1580388130,
+  119173961,
+  -1611407237,
+  -1296072749,
+  1478392715,
+  1692307389,
+  -759524314,
+  -1517989395,
+  -1135429237,
+  121662943,
+  -1279815268,
+  -564818887,
+  -883175838,
+  1095904630,
+  -2053412039,
+  -831022909,
+  1096449714,
+  -469015429,
+  -508426247,
+  -939734697,
+  1318845478,
+  664711128,
+  1285114359,
+  -1502117674,
+  -1953056656,
+  -1454888394,
+  520588224,
+  35011512,
+  -1134235935,
+  -1449690990,
+  700684899,
+  -1539134290,
+  -924340981,
+  262224306,
+  866141274,
+  -349807758,
+  -108455879,
+  751452905,
+  -1136135052,
+  9465787,
+  1886397070,
+  2103390365,
+  912784983,
+  1855245681,
+  943020095,
+  1037066717,
+  -1717092438,
+  -1875138708,
+  1785020244,
+  -1445300572,
+  -1429115430,
+  1641702648,
+  1177741770,
+  1232525832,
+  -1858726130,
+  -123176322,
+  -586447470,
+  2038967033,
+  541589202,
+  -461643035,
+  95209836,
+  -2137709763,
+  -325073738,
+  -1977031647,
+  -1910758214,
+  223954389,
+  -1986669728,
+  1722503045,
+  525457137,
+  -2118552831,
+  436362471,
+  -353008939,
+  1691619761,
+  1905674293,
+  560165577,
+  -397526912,
+  -651464229,
+  1018442899,
+  -437489531,
+  -1568917419,
+  1108340048,
+  -1890661989,
+  495081036,
+  1894863586,
+  -677250625,
+  188188253,
+  847010586,
+  -935139996,
+  -1968094930,
+  -594337695,
+  -2121504411,
+  1134720467,
+  -187145849,
+  484728408,
+  1261424361,
+  -433796440,
+  -363858452,
+  -440664635,
+  -649095998,
+  1784282592,
+  -1498770420,
+  -1328499705,
+  -713658919,
+  1533292533,
+  1399842119,
+  2042917356,
+  -1491542000,
+  -862200879,
+  1448705842,
+  -997188822,
+  1521206275,
+  -80813955,
+  -1209951341,
+  -606327867,
+  433601374,
+  -193463184,
+  -1280663450,
+  1570578959,
+  119454897,
+  -1263987027,
+  687427178,
+  -2000855112,
+  -344830005,
+  1597665947,
+  -1388678822,
+  -1330897201,
+  1453772451,
+  1305809314,
+  1103520035,
+  1822460701,
+  246333275,
+  -1690378704,
+  -1029330473,
+  1233487132,
+  1460177420,
+  1172695589,
+  2136617782,
+  1556100976,
+  -711042010,
+  490051590,
+  1528028072,
+  1624784277,
+  1239963609,
+  -1358155665,
+  -1916617153,
+  -1565063335,
+  1710319303,
+  1727839367,
+  1621318240,
+  1729165615,
+  1741925667,
+  -1513941372,
+  251908574,
+  -49876909,
+  1359121708,
+  -1378252056,
+  250750674,
+  -699180315,
+  -1910030428,
+  83731457,
+  800404975,
+  -687837339,
+  1878106181,
+  -450821539,
+  27004028,
+  -1197511643,
+  1243686415,
+  -481947335,
+  -1347404832,
+  1309623864,
+  -1150121342,
+  -1994718925,
+  -777328921,
+  322860108,
+  -540753956,
+  995722146,
+  1985198085,
+  -191549632,
+  1534190872,
+  1306249584,
+  2066153073,
+  2026162217,
+  -315859874,
+  1770340142,
+  535904607,
+  1343512315,
+  -301300823,
+  803257365,
+  1898679988,
+  1103588582,
+  -150958110,
+  1548383449,
+  1326466891,
+  -335213587,
+  1231399643,
+  -1913161155,
+  417432184,
+  -1242540999,
+  -2142143698,
+  -2051793370,
+  720220869,
+  -1766258856,
+  -132290695,
+  1090364926,
+  918035070,
+  -831734105,
+  -114151989,
+  -152173625,
+  1331037599,
+  -1026890740,
+  822685659,
+  -2009662539,
+  1013688597,
+  -1808802601,
+  1609706156,
+  -1624613830,
+  657795927,
+  -1953410587,
+  316833616,
+  -299803271,
+  352176234,
+  -712967625,
+  1501240368,
+  -1979536887,
+  -1783142911,
+  510331280,
+  1914028218,
+  476477750,
+  375360137,
+  2009861558,
+  1308742456,
+  -823500159,
+  322796345,
+  1833515002,
+  -604691895,
+  407009264,
+  325813286,
+  -259141874,
+  -1086016637,
+  2146074995,
+  -722220106,
+  -2030935705,
+  -882728311,
+  -2090888283,
+  -1276537663,
+  1185676354,
+  -1132457198,
+  91192449,
+  1586159763,
+  -1278777505,
+  -97422006,
+  -71189678,
+  266870423,
+  -1884274532,
+  1625716681,
+  -1144062252,
+  -937284556,
+  -469257719,
+  -1508576559,
+  368217795,
+  -1446233413,
+  285809583,
+  199152864,
+  479392769,
+  1730989292,
+  -1617418660,
+  2129725161,
+  -110569762,
+  1265647508,
+  2046992973,
+  1463485956,
+  -370713755,
+  -2076948245,
+  -2030328539,
+  -614874335,
+  990545483,
+  -1365748530,
+  -327484585,
+  -1844918030,
+  -947547812,
+  -1229378964,
+  441645100,
+  810586510,
+  1956385566,
+  1330752256,
+  -734708616,
+  -685774453,
+  -1726708616,
+  -878829819,
+  1622477199,
+  -1717928615,
+  -1146187167,
+  -2032777345,
+  105590950,
+  -1870277762,
+  -1919595764,
+  1472476831,
+  776696143,
+  -1143601846,
+  -1342107328,
+  -1735772860,
+  1132509264,
+  1887299287,
+  -867658340,
+  -1215020687,
+  -585336930,
+  991847518,
+  1615812044,
+  -1199228658,
+  -1936902786,
+  1336717299,
+  1612653294,
+  -1338533368,
+  -1495239989,
+  1173192847,
+  452243041,
+  2075763900,
+  -2023828783,
+  185372702,
+  974059633,
+  -1498454180,
+  1945731216,
+  134289475,
+  81526484,
+  1127756141,
+  -1774335113,
+  1442858,
+  -537122054,
+  -168567679,
+  -1575920374,
+  -1142825726,
+  848051860,
+  -1971341375,
+  -1734348412,
+  -445301902,
+  -298159327,
+  -1044455981,
+  -573815969,
+  -1050307582,
+  33212621,
+  -1274811572,
+  -638762176,
+  -1935640612,
+  -403768797,
+  -862030103,
+  1965028504,
+  -1004731665,
+  -1735257493,
+  1440335771,
+  1040309290,
+  797343425,
+  -7912581,
+  280550479,
+  1938872128,
+  -802754927,
+  671580111,
+  -734725236,
+  1866215104,
+  -1846981019,
+  1690901894,
+  -1710963604,
+  545840639,
+  1776375682,
+  -377476391,
+  1120219077,
+  1416830539,
+  -29478752,
+  -479977085,
+  1261924892,
+  -566970743,
+  -1677664117,
+  1321665953,
+  833159878,
+  -2068187634,
+  -1395017333,
+  -1725957325,
+  275236702,
+  1107525912,
+  1136146560,
+  -2023764220,
+  -168806065,
+  -1679874533,
+  2126253217,
+  151177857,
+  1129782461,
+  1074166555,
+  -254820244,
+  -404803779,
+  -1570231295,
+  1930057397,
+  655496433,
+  603118607,
+  1900184859,
+  -1986123159,
+  1430412846,
+  -648576382,
+  1599384766,
+  1153563998,
+  227666173,
+  755867149,
+  -836274833,
+  368853090,
+  -15159209,
+  465771045,
+  888319997,
+  237308322,
+  -26538593,
+  1263346859,
+  1314011545,
+  -1028591587,
+  -1119230100,
+  -1170823062,
+  -2078470938,
+  -545149399,
+  1322761557,
+  321408070,
+  -84918797,
+  -1988747081,
+  -891832712,
+  -2043448089,
+  694376954,
+  176697580,
+  -465836080,
+  -363527809,
+  1439185028,
+  1620645584,
+  -1324151429,
+  1617234491,
+  1613134424,
+  -144186191,
+  2023422622,
+  -677223201,
+  -1232730629,
+  1360708518,
+  -1691342226,
+  726274712,
+  -1731354540,
+  -946748493,
+  -1727852365,
+  1370136985,
+  -1321197423,
+  -1545949856,
+  86199995,
+  -1262804933,
+  -586168994,
+  1792578751,
+  347481106,
+  1426084403,
+  -220952886,
+  -1086922783,
+  1752431945,
+  -1184778840,
+  1415462595,
+  1117753900,
+  -1586685977,
+  1515015584,
+  -695755290,
+  686731464,
+  346957900,
+  1659044270,
+  -1949418459,
+  -1956234828,
+  391595079,
+  -243965743,
+  969341980,
+  -384709104
+ ]
+}

@@ -1,0 +1,97 @@
+// Cases worked out by hand from the game's rules and prices (src/data/game.json).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { plan } from './plan.js'
+import { serverMix, ipsForIops } from './servers.js'
+import { disksFor, planStorage } from './storage.js'
+
+const game = JSON.parse(fs.readFileSync(new URL('../../../data/game.json', import.meta.url), 'utf8'))
+const row = (p, key) => p.shopping.find((r) => r.key === key)
+
+test('server mix: cheapest within the IP limit, and the other strategies', () => {
+  const system = game.servers.system
+  assert.deepEqual(serverMix(system, 40000, 13), { n3: 8, n7: 0, count: 8, cost: 3200, iops: 40000, sizeU: 24, overIps: false })
+  // 60 x 3U would be cheapest for 300,000 IOPS but only 29 IPs exist: 7U servers have to take over.
+  const tight = serverMix(system, 300000, 29)
+  assert.ok(tight.count <= 29 && tight.iops >= 300000 && tight.n7 > 0)
+  assert.equal(serverMix(system, 300000, 125, 'fewest').count, 25)
+  assert.deepEqual([serverMix(system, 60000, 61, '7u').n7, serverMix(system, 60000, 61, '7u').n3], [5, 0])
+  assert.equal(serverMix(system, 100000, 13, '3u').overIps, true)
+  assert.deepEqual([40000, 140000, 280000, 300000, 640000].map(ipsForIops), [13, 29, 61, 125, 253])
+})
+
+test('the first customer needs eight servers, one rack and one switch, nothing more', () => {
+  const p = plan(game, { customers: [{ id: 0 }] })
+  assert.equal(p.customers[0].name, 'Bermuda Triangle Backup')
+  assert.deepEqual([p.totals.servers, p.totals.racks, p.network.access, p.network.aggregation, p.network.core], [8, 1, 1, 0, 0])
+  assert.equal(p.network.mode, 'direct')
+  assert.equal(p.totals.gbit, 2)
+  // 8 x 400 servers + 1,250 rack + 250 switch. The base's own copper module takes the cable: nothing to unlock.
+  assert.deepEqual([p.totals.cost, p.totals.unlockXp, row(p, 'SFP_RJ45')], [3200 + 1250 + 250, 0, undefined])
+  // Three access switches into a 4-port base: two cages are fitted, the third needs a module from a pack of five.
+  const three = plan(game, { customers: [{ id: 5 }] })
+  assert.deepEqual([three.network.access, row(three, 'SFP_RJ45').qty, row(three, 'SFP_RJ45').packs, row(three, 'SFP_RJ45').buy], [3, 1, 1, 5])
+  assert.deepEqual(p.warnings, [])
+  assert.ok(p.steps.length > 4 && p.steps.every((s) => s.text.endsWith('.')))
+  // Upkeep: servers last 4 hours, the switch 4 hours; racks and modules do not wear out.
+  assert.equal(p.totals.upkeepPerHour, 8 * 400 / 4 + 250 / 4)
+})
+
+test('redundancy doubles access switches and links', () => {
+  const p = plan(game, { customers: [{ id: 0 }], options: { redundancy: true } })
+  assert.equal(p.network.access, 2)
+  assert.equal(p.network.links[0].count, 16)
+  assert.equal(p.racks[0].usedU, 8 * 3 + 2)
+})
+
+test('a large customer gets aggregation, and a core only when needed', () => {
+  const big = game.customers.find((c) => c.basePorts === 32)
+  const p = plan(game, { customers: [{ id: big.id }] })
+  assert.ok(p.network.aggregation >= 1 && p.network.access === p.racks.filter((r) => r.servers.length).length)
+  assert.ok(p.totals.iops >= p.totals.iopsNeeded)
+  const toBase = p.network.links.filter((l) => l.to === `${big.name} base`)
+  assert.ok(toBase.reduce((s, l) => s + l.count * l.gbit, 0) >= p.totals.gbit)
+  for (const rack of p.racks) assert.ok(rack.usedU <= game.rack.sizeU && rack.servers.length <= 15)
+  if (p.network.core) assert.ok(p.network.aggregation > 1 || toBase.reduce((s, l) => s + l.count, 0) > 4)
+})
+
+test('two customers share the upper layers; service requests add one router and one firewall', () => {
+  const [a, b] = [game.customers[9], game.customers[20]]
+  const p = plan(game, { customers: [{ id: a.id, subnetRequest: true }, { id: b.id, internetRequest: true }] })
+  assert.equal(p.customers.length, 2)
+  assert.deepEqual([p.services.routers, p.services.firewalls], [1, 1])
+  assert.ok(p.network.links.some((l) => l.to === 'Internet device'))
+  assert.equal(row(p, game.switches.router.key).qty, 1)
+  assert.equal(p.totals.reputation, Math.max(a.reputation, b.reputation))
+  assert.ok(p.steps.some((s) => s.group === 'Services' && s.text.includes('TCP 443')))
+  // Every server rack label is one of the two customers: racks are not shared unless asked.
+  assert.ok(p.racks.filter((r) => r.servers.length).every((r) => [a.name, b.name].includes(r.label)))
+  const mixed = plan(game, { customers: [{ id: a.id }, { id: b.id }], options: { mixRacks: true } })
+  assert.ok(mixed.totals.racks <= p.totals.racks)
+})
+
+test('storage follows the tutorial: full box of the largest disks gives 268.8 TB, 256 TB by bandwidth', () => {
+  const s = game.storage
+  const full = disksFor(s, 268.8)
+  assert.deepEqual([full.disk.gb, full.count], [7680, 16])
+  assert.ok(Math.abs(full.effectiveTB - 268.8) < 1e-9)
+  assert.equal(disksFor(s, 300), null)
+  assert.equal(disksFor(s, 1).count, 6) // fewer than six disks give no protection
+  const p = planStorage(s, 320, 40)
+  assert.deepEqual([p.boxes, p.hbas], [2, 10]) // 256 TB per box, 32 TB per HBA
+  assert.ok(p.switches >= 2 && p.islTrunks === p.switches - 1)
+  assert.match(planStorage(s, 320, 4).warnings[0], /needs 10 servers with an HBA card/)
+  assert.equal(planStorage(s, 64, 10, true).fabrics, 2)
+  assert.equal(planStorage(s, 0, 10), null)
+})
+
+test('custom requirements and an empty plan', () => {
+  assert.equal(plan(game, { customers: [] }), null)
+  assert.equal(plan(game, { customers: [{ name: 'Mine', apps: { gpu: 0 } }] }), null)
+  const p = plan(game, { customers: [{ name: 'Mine', basePorts: 20, apps: { gpu: 120000, risc: 50000 }, storageTB: 64 }], options: { coins: 1000 } })
+  assert.deepEqual(p.customers[0].apps.map((a) => a.type), ['gpu', 'risc'])
+  assert.ok(p.totals.shortfall > 0)
+  assert.equal(p.customers[0].storage.hbas, 2)
+  assert.ok(row(p, game.storage.hba.key).qty === 2 && row(p, game.storage.box.key).qty === 1)
+})

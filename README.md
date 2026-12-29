@@ -22,22 +22,27 @@ Generate rack + cable colour combos Coolors-style. Hit spacebar to randomize, lo
 - 3D preview per colour
 - Save/load presets, share via URL
 
-### Rack Calculator
+### Rack and Network Planner
 
-Enter IOPS requirements and get a full hardware plan: servers, racks, switches, and costs. Supports 30+ in-game customer presets.
+Pick one customer, or several to plan a whole data centre. The planner works out the servers each app needs, the switches and cabling, storage, a rack layout, a shopping list and the build steps. Its numbers are read from the game files (game 1.2), not typed in.
 
-- Choose gateway type (small/medium/large)
-- Toggle redundancy and mixed racks
-- Network topology diagram and SVG rack layouts
-- Save and share offers via URL
+- Servers per app within the usable IPs of its subnet: cheapest mix, fewest servers, 3U only or 7U only
+- Network sized from ports and bandwidth: access switches in the racks, aggregation and core only when needed, LACP links, SFP and QSFP modules
+- Router and firewall for subnet and internet access requests
+- Storage requests: storage boxes, disks, HBA cards and storage switches by the game's SAN rules
+- Cost, upkeep per hour, the XP and reputation the plan needs, and an optional budget check
+- Build steps you can tick off, saved plans and share links
 
 ### Save Editor
 
-Upload a Data Center `.save` file and edit coins, XP, reputation, wall prices, shop unlocks, and more. Download the modified file when done.
+Open a Data Center `.save` file, change it, and download the result. The editor reads the whole save rather than searching for byte patterns, so it works across game versions and changes only what you ask for.
 
-- Drag-and-drop file upload
-- Preset buttons for quick edits
-- Fully client-side (nothing leaves your browser)
+- Coins, XP, reputation, wall price and the save name
+- Shop items one by one or all at once, and every wall
+- Technician slots and command centre settings
+- Repair broken devices, switch devices on, reset customer downtime timers, clear tutorial objectives
+- Before the download it reads its own output back and lists every value that differs from your file
+- Runs in your browser. The save is never uploaded
 
 ## Tech Stack
 
@@ -57,6 +62,7 @@ npm run dev       # Start dev server
 npm run build     # Production build to /dist
 npm run preview   # Preview production build
 npm run lint      # Run ESLint
+npm test          # Planner and save editor tests
 ```
 
 ## Deployment
@@ -153,7 +159,7 @@ Navigate to `http://localhost:3000/#/tools/my-tool`.
 | `Navbar` | `src/components/layout/Navbar.jsx` | Sticky navigation bar |
 | `Footer` | `src/components/layout/Footer.jsx` | Page footer with links |
 | `RackViewer` | `src/components/color-palette/RackViewer.jsx` | 3D rack/server/cable previews using React Three Fiber |
-| Customer data | `public/companies.json` | In-game customer names, IOPS requirements, icons |
+| Game data | `src/data/game.json` | What the planner knows about the game, read from its files. Refresh it after a game update with `npm run sync-game-data` (needs a checkout of [datacenter-mcp](https://github.com/WindingDuke77/datacenter-mcp) and the game installed) |
 | 3D models | `public/models/` | GLTF models for racks, servers, switches, patch panels, cables |
 | Customer icons | `public/customer-icons/` | PNG icons for 30+ in-game customers |
 

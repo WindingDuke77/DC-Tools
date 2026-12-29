@@ -25,8 +25,8 @@ const tools = [
     link: '#/tools/cable-generator',
   },
   {
-    title: 'Rack Calculator',
-    description: 'Calculate the number of racks, servers, and switches needed from IOPS requirements.',
+    title: 'Rack and Network Planner',
+    description: 'Plan one customer or a whole data centre: servers, switches, routers, firewalls, storage, racks and costs, with numbers read from game 1.2.',
     icon: '🖥',
     link: '#/tools/rack-calculator',
   },
@@ -45,11 +45,11 @@ export default function ToolsGrid() {
       <p className="text-gray-400 text-center mb-12 max-w-xl mx-auto">
         Handy utilities to help you plan, optimise, and manage your data center.
       </p>
-      <a className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {tools.map((tool) => (
           <ToolCard key={tool.title} {...tool} />
         ))}
-      </a>
+      </div>
     </section>
   )
 }

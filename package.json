@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "deploy": "vite build && gh-pages -d dist"
+    "deploy": "vite build && gh-pages -d dist",
+    "test": "node --test \"src/**/*.test.js\"",
+    "sync-game-data": "node scripts/sync-game-data.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",
