@@ -3,6 +3,7 @@
 // game build either has what an edit needs or the edit throws an Error naming the missing member.
 //
 // Every edit returns { edit, text, count }: its name, a sentence for the page, and how many values it changed.
+// repairAll adds left, the number of broken devices it could not repair.
 import {
   read, write, root, classOf, has, get, set, setString, values, setValues, setPrimitiveArray, listItems, dictEntries,
   objectsByClass, plain,
@@ -114,17 +115,9 @@ function setAllWalls(model, open, wallUids, edit) {
 export const openAllWalls = (model, wallUids) => setAllWalls(model, true, wallUids, 'openAllWalls')
 export const closeAllWalls = (model, wallUids) => setAllWalls(model, false, wallUids, 'closeAllWalls')
 
-// ---- Technicians and command centre ----
-
-// Sets the hired flag only. Where a hired technician stands (SaveData.technicianData) is left as it is.
-export function setTechnicianHired(model, slot, hired) {
-  const array = held(model, root(model), 'hiredTechnicians'), slots = values(array)
-  if (!Number.isInteger(slot) || slot < 0 || slot >= slots.length) throw new Error(`Technician slot ${slot} does not exist; this save has slots 0 to ${slots.length - 1}`)
-  const from = slots[slot]
-  slots[slot] = hired ? 1 : 0
-  setValues(array, slots)
-  return changed('setTechnicianHired', `Technician slot ${slot} ${hired ? 'hired' : 'not hired'}`, from === slots[slot] ? 0 : 1)
-}
+// ---- Command centre ----
+// Hiring technicians is not offered: a hired slot goes with an entry in SaveData.technicianData and with the
+// salary in the balance sheet, and the flag alone gives a state the game does not write.
 
 const COMMAND_CENTRE = { level: 'commandCenterLevel', autoRepairMode: 'commandCenterAutoRepairMode', autoClearWarnings: 'commandCenterAutoClearWarnings' }
 
@@ -153,14 +146,26 @@ const having = (model, member) => [...objectsByClass(model).values()].filter((ob
 // ServerSaveData -> server, StorageBoxSaveData -> storageBox
 const kindOf = (object) => classOf(object).replace(/SaveData$/, '').replace(/^./, (first) => first.toLowerCase())
 
+// A broken device is stored with no time left until it breaks (timeToBrake 0), and a working device is never
+// stored that way, so a repaired one also gets a fresh timer: the highest among the working devices of its class
+// in this save. A class with no working device to take one from stays broken, and the result counts those as left.
+// The repair queue is left alone: most of its jobs are for worn devices that are not broken.
 export function repairAll(model) {
-  const broken = having(model, 'isBroken').filter((device) => get(model, device, 'isBroken'))
-  for (const device of broken) set(device, 'isBroken', false)
-  const save = root(model), queue = has(save, 'repairJobQueue') ? get(model, save, 'repairJobQueue') : null
-  const jobs = queue ? get(model, queue, '_size') : 0
-  // Queued jobs name devices that are no longer broken, so the queue is emptied with them.
-  if (jobs) set(queue, '_size', 0)
-  return changed('repairAll', `Repaired ${broken.length} devices and cleared ${jobs} queued repair jobs`, broken.length + jobs)
+  let repaired = 0, left = 0
+  for (const devices of objectsByClass(model).values()) {
+    if (!has(devices[0], 'isBroken')) continue
+    const broken = devices.filter((device) => get(model, device, 'isBroken'))
+    const timed = has(devices[0], 'timeToBrake')
+    const fresh = timed ? devices.reduce((most, device) => (get(model, device, 'isBroken') ? most : Math.max(most, get(model, device, 'timeToBrake'))), 0) : 0
+    if (timed && fresh <= 0) { left += broken.length; continue }
+    for (const device of broken) {
+      set(device, 'isBroken', false)
+      if (timed) set(device, 'timeToBrake', fresh)
+    }
+    repaired += broken.length
+  }
+  const text = `Repaired ${repaired} devices${left ? `; ${left} left broken, as this save has no working device of the same kind to take a break timer from` : ''}`
+  return { ...changed('repairAll', text, repaired), left }
 }
 
 // wear: { server: { timeToBrake, eolTime }, switch: { ... }, router: ..., firewall: ... }. A kind or a value that
@@ -326,11 +331,19 @@ function compare(from, to, path, changes) {
   }
 }
 
+// The original's values, kept per file so that each change to the form reads the original once, not every time.
+// shortcut: kept by the byte array itself, so bytes changed in place afterwards are not seen; pass a new array then.
+const originals = new WeakMap()
+
 // Parses both files and returns every value that differs as { path, from, to }, for example
 // { path: 'playerData.coins', from: 20000, to: 30000 }. Throws when either file is not a readable save, which is
 // the check that an edited file is still one.
 export function verify(originalBytes, editedBytes) {
-  const before = openSave(originalBytes), after = openSave(editedBytes), changes = []
-  compare(plain(before, root(before)), plain(after, root(after)), '', changes)
+  if (!originals.has(originalBytes)) {
+    const before = openSave(originalBytes)
+    originals.set(originalBytes, plain(before, root(before)))
+  }
+  const after = openSave(editedBytes), changes = []
+  compare(originals.get(originalBytes), plain(after, root(after)), '', changes)
   return changes
 }

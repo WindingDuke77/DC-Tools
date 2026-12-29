@@ -143,6 +143,27 @@ test('base.save round-trips byte for byte', () => {
   assert.ok(objectsByClass(model).has('PlayerData'))
 })
 
+test('a text that starts with U+FEFF keeps it and is written back byte for byte', () => {
+  const model = read(baseSave)
+  setString(model, root(model), 'nameOfSave', '\uFEFFBase')
+  const bytes = write(model), again = read(bytes)
+  assert.equal(get(again, root(again), 'nameOfSave'), '\uFEFFBase')
+  assert.deepEqual(write(again), bytes)
+})
+
+test('plain refuses a save whose objects are shared so often that walking them would not end', () => {
+  const model = read(baseSave), top = root(model)
+  const meta = { name: 'Pair', sys: true, lib: null, members: [{ name: 'a', kind: 2, detail: null }, { name: 'b', kind: 2, detail: null }] }
+  let chain = { t: 'obj', id: ++model.lastId, meta, vals: [{ t: 'null' }, { t: 'null' }] }
+  // Each object holds the next one twice, so 40 of them are 2 to the power 40 values to a walk that follows both.
+  for (let level = 0; level < 40; level++) chain = { t: 'obj', id: ++model.lastId, meta, vals: [chain, chain] }
+  top.vals[top.meta.members.findIndex((member) => member.name === 'modItemData')] = chain
+  const start = performance.now()
+  assert.throws(() => plain(model, top), /too many linked values/)
+  assert.ok(performance.now() - start < 5000, 'took too long')
+  assert.equal(plain(read(baseSave), root(read(baseSave))).nameOfSave, 'Base')
+})
+
 test('an ArrayBuffer is accepted as well as bytes', () => {
   const copy = baseSave.slice()
   assert.deepEqual(write(read(copy.buffer)), baseSave)

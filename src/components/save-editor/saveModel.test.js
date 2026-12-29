@@ -9,7 +9,7 @@ import { Buffer } from 'node:buffer'
 import { root, has, get, values, objectsByClass } from '../../lib/nrbf/nrbf.js'
 import {
   openSave, saveBytes, describe, verify, setCoins, setXp, setReputation, setWallPrice, setUnlock, unlockAll, lockAll,
-  setWall, openAllWalls, closeAllWalls, setTechnicianHired, setCommandCentre, repairAll, resetWear, powerOnAll,
+  setWall, openAllWalls, closeAllWalls, setCommandCentre, repairAll, resetWear, powerOnAll,
   resetCustomerTimers, resolveServiceRequests, clearTutorials, setSaveName, fullTimer,
 } from './saveModel.js'
 
@@ -94,9 +94,7 @@ test('walls on a save that has only the flags', () => {
   assert.throws(() => setWall(openSave(baseSave), 1.5, true), /does not exist/)
 })
 
-test('technician slots and command centre', () => {
-  assert.deepEqual(edited(baseSave, (m) => setTechnicianHired(m, 2, true)).changes, [{ path: 'hiredTechnicians[2]', from: 0, to: 1 }])
-  assert.throws(() => setTechnicianHired(openSave(baseSave), 7, true), /slot 7 does not exist/)
+test('command centre', () => {
   const { changes, reports } = edited(baseSave, (m) => setCommandCentre(m, { level: 3, autoRepairMode: 2, autoClearWarnings: true }))
   assert.deepEqual(changes, [
     { path: 'commandCenterLevel', from: 0, to: 3 },
@@ -113,6 +111,38 @@ test('device and customer edits change nothing on a save with no devices or cust
   const { output, reports } = edited(baseSave, repairAll, (m) => resetWear(m, wear), powerOnAll, resetCustomerTimers)
   unchanged(baseSave, output)
   assert.deepEqual(reports.map((report) => report.count), [0, 0, 0, 0])
+})
+
+// base.save with hand-made devices in it: { className: [[isBroken, timeToBrake], ...] }. They hang off a member
+// that no edit reads, as a plain array.
+function withDevices(classes) {
+  const model = openSave(baseSave), save = root(model)
+  const items = Object.entries(classes).flatMap(([name, devices]) => {
+    const meta = { name, sys: false, lib: save.meta.lib, members: [{ name: 'isBroken', kind: 0, detail: 1 }, { name: 'timeToBrake', kind: 0, detail: 8 }] }
+    return devices.map((vals) => ({ t: 'obj', id: ++model.lastId, meta, vals }))
+  })
+  save.vals[save.meta.members.findIndex((member) => member.name === 'modItemData')] = { t: 'oarr', id: ++model.lastId, n: items.length, strings: false, items }
+  return saveBytes(model)
+}
+const devicesOf = (model, name) => objectsByClass(model).get(name).map((device) => [get(model, device, 'isBroken'), get(model, device, 'timeToBrake')])
+
+test('repair gives a device the highest timer among the working ones of its class, and leaves a class with none broken', () => {
+  const bytes = withDevices({ SwitchSaveData: [[true, 0], [false, 300], [false, 900], [true, 0]], ServerSaveData: [[true, 0]] })
+  const { changes, reports, model } = edited(bytes, repairAll)
+  assert.deepEqual(devicesOf(model, 'SwitchSaveData'), [[false, 900], [false, 300], [false, 900], [false, 900]])
+  assert.deepEqual(devicesOf(model, 'ServerSaveData'), [[true, 0]])
+  assert.deepEqual([reports[0].count, reports[0].left], [2, 1])
+  assert.match(reports[0].text, /^Repaired 2 devices; 1 left broken/)
+  assert.equal(changes.length, 4)
+  assert.ok(paths(changes).every((changedPath) => /^modItemData\[[03]\]\.(isBroken|timeToBrake)$/.test(changedPath)))
+})
+
+test('verify answers the same on every call for one original, and tells originals apart', () => {
+  const { output } = edited(baseSave, (m) => setCoins(m, 5))
+  const expected = [{ path: 'playerData.coins', from: 20000, to: 5 }]
+  assert.deepEqual(verify(baseSave, output), expected)
+  assert.deepEqual(verify(baseSave, output), expected)
+  assert.deepEqual(verify(output, baseSave), [{ path: 'playerData.coins', from: 5, to: 20000 }])
 })
 
 test('an edit on a save without the member it needs names that member', () => {
@@ -160,9 +190,13 @@ test('real saves: every edit changes only what it names', { skip: noSaves }, () 
     const brokenBefore = about.devices.reduce((sum, device) => sum + (device.broken ?? 0), 0)
 
     const repaired = edited(bytes, repairAll)
-    allow(repaired.changes, /\.isBroken$|^repairJobQueue\[\d+\]/, file, 'repairAll')
-    assert.equal(repaired.reports[0].count, brokenBefore + about.repairJobs)
-    assert.equal(describe(repaired.model).repairJobs, 0)
+    allow(repaired.changes, /\.(isBroken|timeToBrake)$/, file, 'repairAll')
+    assert.equal(repaired.reports[0].count + repaired.reports[0].left, brokenBefore)
+    // The repair queue is not touched: most of its jobs are for worn devices, not broken ones.
+    assert.equal(describe(repaired.model).repairJobs, about.repairJobs)
+    // No working device is left with an expired break timer.
+    const expired = [...objectsByClass(repaired.model).values()].flat().filter((device) => has(device, 'timeToBrake') && !get(repaired.model, device, 'isBroken') && get(repaired.model, device, 'timeToBrake') <= 0)
+    assert.equal(expired.length, 0, `${file} has repaired devices with no time left`)
 
     const powered = edited(bytes, powerOnAll)
     allow(powered.changes, /\.isOn$/, file, 'powerOnAll')

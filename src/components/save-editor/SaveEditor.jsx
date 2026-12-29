@@ -19,6 +19,9 @@ const UNLOCK_NAMES = (() => {
   return names
 })()
 
+// The largest save seen so far is under 5 MB; anything far beyond that is not one and is not read into memory.
+const MAX_FILE_BYTES = 64 * 1024 * 1024
+
 const PRESETS = [
   { label: 'Starter boost', hint: '30,000 coins, every item unlocked', edits: { coins: '30000', unlockAll: 'unlock' } },
   { label: 'Rich start', hint: '1,000,000 coins, 100,000 XP, 10,000 reputation, every item unlocked', edits: { coins: '1000000', xp: '100000', reputation: '10000', unlockAll: 'unlock' } },
@@ -144,15 +147,9 @@ function Editor({ file, onClose }) {
             options={[['keep', 'Leave as they are'], ['open', 'Open every wall'], ['close', 'Close every wall']]} />
         </Section>
 
-        <Section title="Staff and command centre">
-          <p className="text-sm text-gray-300 mb-1">Technician slots hired</p>
-          <div className="flex flex-wrap gap-x-5">
-            {info.technicians.map((hired, slot) => (
-              <Tick key={slot} label={`Slot ${slot + 1}`} checked={edits.technicians[slot] ?? hired} onChange={(v) => set({ technicians: { ...edits.technicians, [slot]: v } })} />
-            ))}
-          </div>
+        <Section title="Command centre">
           {info.commandCentre ? (
-            <div className="grid sm:grid-cols-2 gap-3 mt-3">
+            <div className="grid sm:grid-cols-2 gap-3">
               <label className="block text-sm text-gray-200">
                 Command centre level
                 <select value={edits.commandLevel} onChange={(e) => set({ commandLevel: e.target.value })} className={`${INPUT} w-full mt-1`}>
@@ -169,11 +166,11 @@ function Editor({ file, onClose }) {
                 </select>
               </label>
             </div>
-          ) : <p className="text-sm text-gray-400 mt-3">This save is from before the command centre existed.</p>}
+          ) : <p className="text-sm text-gray-400">This save is from before the command centre existed.</p>}
         </Section>
 
         <Section title="Devices and customers">
-          <Tick label={`Repair every broken device (${broken} broken) and empty the repair queue`} checked={edits.repairAll} onChange={(v) => set({ repairAll: v })} disabled={!broken && !info.repairJobs} />
+          <Tick label={`Repair every broken device (${broken} broken)`} checked={edits.repairAll} onChange={(v) => set({ repairAll: v })} disabled={!broken} />
           <Tick label={`Switch on every racked, working device (${off} off)`} checked={edits.powerOnAll} onChange={(v) => set({ powerOnAll: v })} disabled={!off} />
           <Tick label={`Reset the downtime timers of all ${info.customers.length} customers`} checked={edits.resetTimers} onChange={(v) => set({ resetTimers: v })} disabled={!info.customers.length} />
           <Tick label={`Mark service requests as resolved (${openRequests} open). No reward is paid.`} checked={edits.resolveRequests} onChange={(v) => set({ resolveRequests: v })} disabled={!openRequests} />
@@ -185,14 +182,14 @@ function Editor({ file, onClose }) {
         <h2 className={LABEL}>What will change</h2>
         {outcome.error ? (
           <p className="text-sm text-red-300 mt-3">This edit cannot be made: {outcome.error}.</p>
-        ) : changes.length === 0 ? (
+        ) : changes.length === 0 && outcome.notes.length === 0 ? (
           <p className="text-sm text-gray-400 mt-3">Nothing yet. The edited save is checked by reading it back, and every value that differs from your file is listed here.</p>
         ) : (
           <>
             <ul className="mt-3 space-y-1">
               {outcome.notes.map((note) => <li key={note} className="text-sm text-gray-200">{note}.</li>)}
             </ul>
-            <p className="text-xs text-gray-400 mt-3 tabular-nums">{changes.length.toLocaleString('en-GB')} stored value{changes.length === 1 ? '' : 's'} differ from the original:</p>
+            <p className="text-xs text-gray-400 mt-3 tabular-nums">{changes.length.toLocaleString('en-GB')} stored value{changes.length === 1 ? ' differs' : 's differ'} from the original{changes.length ? ':' : '.'}</p>
             <ul className="mt-1 max-h-64 overflow-y-auto text-xs text-gray-400 space-y-0.5 [font-variant-numeric:slashed-zero_tabular-nums]">
               {changes.slice(0, 40).map((c) => <li key={c.path} className="[overflow-wrap:anywhere]"><span className="text-gray-300">{c.path}</span>: {fmt(c.from ?? 'none')} to {fmt(c.to ?? 'none')}</li>)}
               {changes.length > 40 && <li>and {(changes.length - 40).toLocaleString('en-GB')} more</li>}
@@ -200,8 +197,9 @@ function Editor({ file, onClose }) {
           </>
         )}
         <div className="flex flex-col gap-2 mt-4">
-          <button disabled={Boolean(outcome.error) || changes.length === 0} onClick={() => download(outcome.bytes, `${base}_edited.save`)} className={`${PRIMARY} disabled:opacity-40`}>Download edited save</button>
-          <button onClick={() => download(file.bytes, `${base}_backup.save`)} className={QUIET}>Download original as backup</button>
+          {/* While the list above is still catching up with the form, its bytes are not what the form asks for. */}
+          <button disabled={Boolean(outcome.error) || changes.length === 0 || deferred !== edits} onClick={() => download(outcome.bytes, `Edited_${base}.save`)} className={`${PRIMARY} disabled:opacity-40`}>Download edited save</button>
+          <button onClick={() => download(file.bytes, `Backup_${base}.save`)} className={QUIET}>Download original as backup</button>
         </div>
         <p className="text-xs text-gray-400 mt-3">
           Put the edited file in the game's saves folder under a new name. Everything happens in your browser; the file is never uploaded.
@@ -224,7 +222,11 @@ export default function SaveEditor() {
       setError(null)
     } catch (e) { setError(`${name} could not be read: ${e.message}.`) }
   }
-  const openFile = (chosen) => chosen && chosen.arrayBuffer().then((buffer) => open(chosen.name, buffer))
+  const openFile = (chosen) => {
+    if (!chosen) return
+    if (chosen.size > MAX_FILE_BYTES) { setError(`${chosen.name} is too large to be a save: it is over 64 MB.`); return }
+    chosen.arrayBuffer().then((buffer) => open(chosen.name, buffer)).catch((e) => setError(`${chosen.name} could not be read: ${e.message}.`))
+  }
   const openBase = () => fetch(`${import.meta.env.BASE_URL}base.save`)
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`the server answered ${r.status}`))))
     .then((buffer) => open('base.save', buffer))

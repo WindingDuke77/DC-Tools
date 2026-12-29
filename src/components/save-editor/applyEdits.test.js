@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { NO_EDITS, applyEdits } from './applyEdits.js'
-import { describe, openSave } from './saveModel.js'
+import { describe, openSave, saveBytes } from './saveModel.js'
+import { root } from '../../lib/nrbf/nrbf.js'
 
 const base = new Uint8Array(fs.readFileSync(new URL('../../../public/base.save', import.meta.url)))
 const { wallUids } = JSON.parse(fs.readFileSync(new URL('../../data/game.json', import.meta.url), 'utf8'))
@@ -11,7 +12,9 @@ const { wallUids } = JSON.parse(fs.readFileSync(new URL('../../data/game.json', 
 test('an untouched form gives back the same bytes and reports no change', () => {
   const out = applyEdits(base, NO_EDITS, wallUids)
   assert.deepEqual([out.notes, out.changes], [[], []])
-  assert.deepEqual(out.bytes, base)
+  // Nothing is written or compared for it: the bytes are the ones given.
+  assert.equal(out.bytes, base)
+  assert.deepEqual(applyEdits(base, { ...NO_EDITS }, wallUids).bytes, base)
 })
 
 test('edits change what was asked and nothing else', () => {
@@ -26,7 +29,18 @@ test('edits change what was asked and nothing else', () => {
   assert.ok(out.changes.every((c) => /^(playerData\.(coins|activeObjectives)|nameOfSave|shopItemUnlockStates|isWallOpened|openedWallUIDs)/.test(c.path)), JSON.stringify(out.changes.slice(0, 5)))
 })
 
+test('a repair that could not be made is said, even when nothing changes', () => {
+  // One broken device and no working one of its class to take a break timer from.
+  const model = openSave(base), save = root(model)
+  const meta = { name: 'SwitchSaveData', sys: false, lib: save.meta.lib, members: [{ name: 'isBroken', kind: 0, detail: 1 }, { name: 'timeToBrake', kind: 0, detail: 8 }] }
+  save.vals[save.meta.members.findIndex((member) => member.name === 'modItemData')] = { t: 'obj', id: ++model.lastId, meta, vals: [true, 0] }
+  const out = applyEdits(saveBytes(model), { ...NO_EDITS, repairAll: true }, wallUids)
+  assert.deepEqual(out.changes, [])
+  assert.equal(out.notes.length, 1)
+  assert.match(out.notes[0], /^Repaired 0 devices; 1 left broken/)
+})
+
 test('an impossible edit is refused with a reason', () => {
-  assert.throws(() => applyEdits(base, { ...NO_EDITS, technicians: { 99: true } }, wallUids), /Technician slot 99 does not exist/)
+  assert.throws(() => applyEdits(base, { ...NO_EDITS, unlocks: { 'no-such-key': true } }, wallUids), /no shop unlock "no-such-key"/)
   assert.throws(() => applyEdits(new Uint8Array([1, 2, 3]), NO_EDITS, wallUids))
 })

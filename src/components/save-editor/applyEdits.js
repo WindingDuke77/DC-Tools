@@ -4,18 +4,21 @@ import * as save from './saveModel.js'
 
 export const NO_EDITS = {
   coins: '', xp: '', reputation: '', wallPrice: '', saveName: '',
-  unlockAll: 'keep', unlocks: {}, walls: 'keep', technicians: {}, commandLevel: '', autoClearWarnings: 'keep',
+  unlockAll: 'keep', unlocks: {}, walls: 'keep', commandLevel: '', autoClearWarnings: 'keep',
   repairAll: false, powerOnAll: false, resetTimers: false, resolveRequests: false, clearTutorials: false,
 }
 
 const NUMBERS = [['coins', save.setCoins], ['xp', save.setXp], ['reputation', save.setReputation], ['wallPrice', save.setWallPrice]]
 
 // original: the save as a Uint8Array. Returns { bytes, notes, changes }: the edited save, one line per edit that
-// did something, and every value that differs from the original as { path, from, to }.
+// did something or has something to say, and every value that differs from the original as { path, from, to }.
 export function applyEdits(original, edits, wallUids) {
   const model = save.openSave(original)
+  // An untouched form (the page's starting state and its reset) has nothing to write or to compare.
+  if (edits === NO_EDITS) return { bytes: original, notes: [], changes: [] }
   const notes = []
-  const run = (result) => { if (result.count) notes.push(result.text) }
+  // left: broken devices that a repair could not fix, which the page says even when nothing else changed.
+  const run = (result) => { if (result.count || result.left) notes.push(result.text) }
 
   for (const [field, apply] of NUMBERS) if (edits[field] !== '') run(apply(model, Number(edits[field])))
   if (edits.saveName.trim()) run(save.setSaveName(model, edits.saveName.trim()))
@@ -24,7 +27,6 @@ export function applyEdits(original, edits, wallUids) {
   for (const [key, unlocked] of Object.entries(edits.unlocks)) run(save.setUnlock(model, key, unlocked))
   if (edits.walls === 'open') run(save.openAllWalls(model, wallUids))
   if (edits.walls === 'close') run(save.closeAllWalls(model, wallUids))
-  for (const [slot, hired] of Object.entries(edits.technicians)) run(save.setTechnicianHired(model, Number(slot), hired))
   const centre = {
     ...(edits.commandLevel !== '' ? { level: Number(edits.commandLevel) } : {}),
     ...(edits.autoClearWarnings !== 'keep' ? { autoClearWarnings: edits.autoClearWarnings === 'on' } : {}),

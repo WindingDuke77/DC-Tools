@@ -40,6 +40,9 @@ const INTEGER_RANGE = { 2: [0, 255], 7: [-32768, 32767], 8: [-2147483648, 214748
 const CHAR = 3, DECIMAL = 5, NULL = 17, STRING = 18
 const MAX_DEPTH = 100
 const MAX_ITEMS = 5_000_000
+// plain() follows an object again each time it is reached, so a save built to share objects many times over
+// could keep it busy for ever. Real saves stay far below this.
+const MAX_PLAIN_VALUES = 2_000_000
 
 const viewOf = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
@@ -58,7 +61,8 @@ function writeFixed(view, at, type, value) {
 export function read(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input)
   const view = viewOf(bytes)
-  const decoder = new TextDecoder('utf-8', { fatal: true })
+  // ignoreBOM: without it a text that starts with U+FEFF would lose that character and be written back shorter.
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   let p = 0, depth = 0, lastId = 0
   const byId = new Map(), metas = new Map()
   const fail = (why) => { throw new Error(`Not a readable save: ${why} at byte ${p}`) }
@@ -485,13 +489,14 @@ export function objectsByClass(model) {
 export const objectsOf = (model, className) => objectsByClass(model).get(className) ?? []
 
 // A value as plain data for showing or comparing: references followed, Lists as arrays of their items,
-// Dictionaries as objects by key, enums as their number.
-export function plain(model, value, open = new Set()) {
+// Dictionaries as objects by key, enums as their number. Throws on a save too tangled to walk (MAX_PLAIN_VALUES).
+export function plain(model, value, open = new Set(), budget = { left: MAX_PLAIN_VALUES }) {
   if (value === null || typeof value !== 'object' || !value.t) return value
+  if (budget.left-- <= 0) throw new Error('The save holds too many linked values to be checked')
   if (value.t === 'parr' || value.prims) return values(value)
   if (open.has(value)) return '<cycle>'
   open.add(value)
-  const inner = (item) => plain(model, item, open)
+  const inner = (item) => plain(model, item, open, budget)
   let out
   if (value.t !== 'obj') out = items(model, value).map(inner)
   else if (isList(value)) out = listItems(model, value).map(inner)
