@@ -4,6 +4,7 @@ import Navbar from '../layout/Navbar'
 import Footer from '../layout/Footer'
 import {
   RACK_TOTAL_U, SERVER_TYPES, GATEWAY_TYPES, SFP_MODULE_OPTIONS,
+  QSFP_MODULE_OPTIONS, GATEWAY_MODULE_PRESETS,
   MODULE_PACK_SIZE, CORE_QSFP_PORTS, AGG_SFP_PORTS, AGG_QSFP_PORTS,
   TOR_PORTS, SWITCH_RESERVED_U, AVAILABLE_U, QSFP_SPEED, RACK_PRESETS,
 } from './constants'
@@ -11,7 +12,17 @@ import { num, ceilToPack, iopsToServers } from './helpers'
 import { MiniRack, RackDetail, SLOT_COLORS } from './RackVisuals'
 import CustomerPresetModal from './CustomerPresetModal'
 import TopologyDiagram from './TopologyDiagram'
+import GatewayPortMockup from './GatewayPortMockup'
 import useRackCalculator from './useRackCalculator'
+
+// Build a default port-fill array for a given gateway using the chosen module keys.
+const buildPortFill = (gw, sfpKey, qsfpKey) => {
+  if (!gw) return { sfp: [], qsfp: [] }
+  return {
+    sfp: Array.from({ length: gw.sfpSlots || 0 }, () => sfpKey),
+    qsfp: Array.from({ length: gw.qsfpSlots || 0 }, () => qsfpKey),
+  }
+}
 
 export default function RackCalculator() {
   // ── State ──
@@ -21,8 +32,25 @@ export default function RackCalculator() {
   const [skipCoreSwitch, setSkipCoreSwitch] = useState(false)
   const [mixedRacks, setMixedRacks] = useState(false)
   const [dedicatedNetworkRack, setDedicatedNetworkRack] = useState(false)
-  const [moduleTypes, setModuleTypes] = useState({ gwToCore: 'sfp_10g_smf' })
+  const [moduleTypes, setModuleTypes] = useState({ gwSfp: 'sfp_10g_eth', gwQsfp: 'qsfp_40g_mmf' })
   const [rackPreset, setRackPreset] = useState('default')
+  // Per-port module assignment for the gateway. Arrays sized to the selected gateway's slot counts.
+  const [gwPortFill, setGwPortFill] = useState(() => buildPortFill(GATEWAY_TYPES.find(g => g.key === 'small'), 'sfp_10g_eth', 'qsfp_40g_mmf'))
+
+  // Resync port-fill arrays when the selected gateway changes (preserve existing module choice for matching slot count).
+  useEffect(() => {
+    const gw = GATEWAY_TYPES.find(g => g.key === gatewayType)
+    if (!gw) return
+    setGwPortFill(prev => {
+      const sfpLen = gw.sfpSlots || 0
+      const qsfpLen = gw.qsfpSlots || 0
+      const sfp = Array.from({ length: sfpLen }, (_, i) => (prev.sfp?.[i] !== undefined ? prev.sfp[i] : moduleTypes.gwSfp))
+      const qsfp = Array.from({ length: qsfpLen }, (_, i) => (prev.qsfp?.[i] !== undefined ? prev.qsfp[i] : moduleTypes.gwQsfp))
+      return { sfp, qsfp }
+    })
+    // moduleTypes intentionally omitted from deps — we only re-sync on gateway change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gatewayType])
 
   // ── Customer Presets ──
   const [customers, setCustomers] = useState([])
@@ -40,9 +68,9 @@ export default function RackCalculator() {
   const OFFERS_KEY = 'dc-tools-offers'
 
   const getConfig = useCallback(() => ({
-    iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset,
+    iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, gwPortFill,
     customerName: selectedCustomer?.name || null,
-  }), [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, selectedCustomer])
+  }), [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, gwPortFill, selectedCustomer])
 
   const applyConfig = useCallback((cfg) => {
     if (cfg.iopsInputs) setIopsInputs(cfg.iopsInputs)
@@ -52,8 +80,17 @@ export default function RackCalculator() {
     if (cfg.skipCoreSwitch !== undefined) setSkipCoreSwitch(cfg.skipCoreSwitch)
     if (cfg.mixedRacks !== undefined) setMixedRacks(cfg.mixedRacks)
     if (cfg.dedicatedNetworkRack !== undefined) setDedicatedNetworkRack(cfg.dedicatedNetworkRack)
-    if (cfg.moduleTypes) setModuleTypes(cfg.moduleTypes)
+    if (cfg.moduleTypes) {
+      // Migrate legacy {gwToCore} key to new {gwSfp, gwQsfp}
+      const mt = { ...cfg.moduleTypes }
+      if (mt.gwToCore && !mt.gwSfp) mt.gwSfp = mt.gwToCore
+      if (!mt.gwSfp) mt.gwSfp = 'sfp_10g_eth'
+      if (!mt.gwQsfp) mt.gwQsfp = 'qsfp_40g_mmf'
+      delete mt.gwToCore
+      setModuleTypes(mt)
+    }
     if (cfg.rackPreset) setRackPreset(cfg.rackPreset)
+    if (cfg.gwPortFill) setGwPortFill(cfg.gwPortFill)
     setSelectedRack(null)
     setSelectedCustomer(null)
   }, [])
@@ -221,7 +258,7 @@ export default function RackCalculator() {
   const handleIOPS = (key, val) => setIopsInputs(p => ({ ...p, [key]: val.replace(/\D/g, '') }))
 
   // ── Calculations ──
-  const results = useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset })
+  const results = useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, gwPortFill })
 
   const buildSteps = useMemo(() => {
     if (!results) return []
@@ -513,6 +550,46 @@ export default function RackCalculator() {
               </div>
             </div>
           )}
+
+          {/* ── Gateway Module Loadout ── */}
+          {(() => {
+            const gw = GATEWAY_TYPES.find(g => g.key === gatewayType)
+            if (!gw) return null
+            const hasSfp = gw.sfpSlots > 0
+            const hasQsfp = gw.qsfpSlots > 0
+            // A quick pick is "active" when every populated port already matches it.
+            const presetActive = (p) => {
+              const sfpAll = !hasSfp || (gwPortFill.sfp || []).every(k => k === p.sfp)
+              const qsfpAll = !hasQsfp || (gwPortFill.qsfp || []).every(k => k === p.qsfp)
+              return sfpAll && qsfpAll
+            }
+            const applyPreset = (p) => {
+              setModuleTypes({ gwSfp: p.sfp, gwQsfp: p.qsfp })
+              setGwPortFill(buildPortFill(gw, p.sfp, p.qsfp))
+            }
+            return (
+              <div className="mt-6 bg-gray-900 border border-gray-800 rounded-xl p-4">
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-300">Gateway Module Loadout</h3>
+                    <p className="text-xs text-gray-500">Click a port to assign a module. Use quick picks to fill every port at once. Uplink ports drive uplink speed.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {GATEWAY_MODULE_PRESETS.map(p => (
+                      <button
+                        key={p.key}
+                        onClick={() => applyPreset(p)}
+                        className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${presetActive(p) ? 'bg-indigo-500/20 border-indigo-500 text-indigo-300' : 'bg-gray-950 border-gray-700 text-gray-400 hover:border-gray-600'}`}
+                      >
+                        Fill all: {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <GatewayPortMockup gateway={gw} portFill={gwPortFill} setPortFill={setGwPortFill} />
+              </div>
+            )
+          })()}
         </section>
 
         {/* ════════════════════════════════════════ */}

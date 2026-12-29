@@ -3,12 +3,37 @@ import {
   RACK_TOTAL_U, SWITCH_RESERVED_U, CORE_SWITCH_U, AGG_SWITCH_U,
   SERVER_TYPES, TOR_PORTS, AGG_SFP_PORTS, AGG_QSFP_PORTS,
   CORE_QSFP_PORTS, QSFP_SPEED, GATEWAY_TYPES, SFP_MODULE_OPTIONS,
+  QSFP_MODULE_OPTIONS,
   MODULE_PACK_SIZE, SERVER_PRICES, SWITCH_PRICES, RACK_PRICE,
   GATEWAY_PRICES, MODULE_PRICES, RACK_7U_PER, RACK_3U_PER, RACK_PRESETS,
 } from './constants'
-import { num, ceilToPack, getSfpSpeed, buildRack } from './helpers'
+import { num, ceilToPack, getSfpSpeed, getQsfpSpeed, findModule, buildRack } from './helpers'
 
-export default function useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset }) {
+// Pull the uplink-port module list from the per-port fill (first N ports of the gateway's corePortType).
+const gwUplinkPortModules = (gw, gwPortFill, moduleTypes) => {
+  if (!gw) return []
+  const fallback = gw.corePortType === 'sfp' ? (moduleTypes.gwSfp || 'sfp_10g_eth') : (moduleTypes.gwQsfp || 'qsfp_40g_mmf')
+  const slots = gw.corePortType === 'sfp' ? (gwPortFill?.sfp || []) : (gwPortFill?.qsfp || [])
+  const n = gw.maxUplinks || 0
+  return Array.from({ length: n }, (_, i) => slots[i] !== undefined ? slots[i] : fallback)
+}
+const moduleSpeed = (key) => {
+  if (!key) return 0
+  const sfp = SFP_MODULE_OPTIONS.find(m => m.key === key)
+  if (sfp) return sfp.speed
+  const qsfp = QSFP_MODULE_OPTIONS.find(m => m.key === key)
+  if (qsfp) return qsfp.speed
+  return 0
+}
+// Average uplink speed (Gb per port). Used as a single-value proxy for legacy code paths.
+const gwUplinkSpeed = (gw, gwPortFill, moduleTypes) => {
+  const mods = gwUplinkPortModules(gw, gwPortFill, moduleTypes)
+  if (mods.length === 0) return 0
+  const total = mods.reduce((s, k) => s + moduleSpeed(k), 0)
+  return total / mods.length
+}
+
+export default function useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, gwPortFill }) {
   return useMemo(() => {
     // Resolve rack preset
     const preset = RACK_PRESETS.find(p => p.key === rackPreset) || RACK_PRESETS[0]
@@ -111,12 +136,12 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
     if (!redundancyEnabled) {
       coreToAggLinks = Math.max(1, Math.ceil(totalBandwidth / QSFP_SPEED))
       if (selectedGw) {
-        const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
+        const gwSpd = gwUplinkSpeed(selectedGw, gwPortFill, moduleTypes)
         gwToCoreLinks = Math.min(Math.max(1, Math.ceil(totalBandwidth / gwSpd)), selectedGw.maxUplinks)
       }
     }
     if (selectedGw) {
-      const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
+      const gwSpd = gwUplinkSpeed(selectedGw, gwPortFill, moduleTypes)
       gwMaxThroughput = selectedGw.maxUplinks * gwSpd
       gwInsufficient = gwMaxThroughput < totalBandwidth
     }
@@ -146,7 +171,7 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
     if (skipCoreSwitch) {
       totalCores = 0
       if (selectedGw) {
-        const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
+        const gwSpd = gwUplinkSpeed(selectedGw, gwPortFill, moduleTypes)
         gwToCoreLinks = 0
         const gwToAggLinks = Math.min(Math.max(1, Math.ceil(totalBandwidth / gwSpd)), selectedGw.maxUplinks)
         gwMaxThroughput = selectedGw.maxUplinks * gwSpd
@@ -233,20 +258,23 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       modules.qsfp_40g_mmf += coreToAggTotalLinks * 2
     }
     if (selectedGw) {
-      if (skipCoreSwitch) {
-        const gwUp = Math.min(eff_gwToAgg, selectedGw.maxUplinks)
-        if (selectedGw.corePortType === 'sfp') {
-          modules[moduleTypes.gwToCore] = (modules[moduleTypes.gwToCore] || 0) + gwUp
-        } else {
-          modules.qsfp_40g_mmf += gwUp * 2
-        }
-      } else {
-        const gwUp = Math.min(eff.gwToCore, selectedGw.maxUplinks)
-        if (selectedGw.corePortType === 'sfp') {
-          modules[moduleTypes.gwToCore] = (modules[moduleTypes.gwToCore] || 0) + gwUp
-          modules.qsfp_40g_mmf += gwUp
-        } else {
-          modules.qsfp_40g_mmf += gwUp * 2
+      // 1) Count every populated port on the gateway (full loadout — not just uplinks).
+      const populated = [
+        ...(gwPortFill?.sfp || []).slice(0, selectedGw.sfpSlots || 0),
+        ...(gwPortFill?.qsfp || []).slice(0, selectedGw.qsfpSlots || 0),
+      ]
+      for (const k of populated) {
+        if (k) modules[k] = (modules[k] || 0) + 1
+      }
+      // 2) Far-end (Core or Aggregation) needs a QSFP fiber per uplink when uplink port is QSFP.
+      const uplinkMods = gwUplinkPortModules(selectedGw, gwPortFill, moduleTypes)
+      const usedUplinks = skipCoreSwitch
+        ? Math.min(eff_gwToAgg, selectedGw.maxUplinks)
+        : Math.min(eff.gwToCore, selectedGw.maxUplinks)
+      for (let i = 0; i < usedUplinks; i++) {
+        const k = uplinkMods[i]
+        if (k && k.startsWith('qsfp')) {
+          modules.qsfp_40g_mmf += 1
         }
       }
     }
@@ -261,7 +289,7 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       lagSummary.coreToAgg = { links: eff.coreToAgg, speed: QSFP_SPEED, throughput: `${eff.coreToAgg} x ${QSFP_SPEED}Gb = ${eff.coreToAgg * QSFP_SPEED}Gb`, required: totalBandwidth }
     }
     if (selectedGw) {
-      const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
+      const gwSpd = gwUplinkSpeed(selectedGw, gwPortFill, moduleTypes)
       if (skipCoreSwitch) {
         lagSummary.gwToAgg = { links: eff_gwToAgg, speed: gwSpd, throughput: `${eff_gwToAgg} x ${gwSpd}Gb = ${eff_gwToAgg * gwSpd}Gb`, required: totalBandwidth }
       } else {
@@ -284,15 +312,19 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
     }
     shoppingList.push({ item: '4 x QSFP+ 16 x SFP+/SFP28', qty: totalAggs, purchase: totalAggs, unitPrice: SWITCH_PRICES.agg })
     shoppingList.push({ item: '16 x 10Gbps RJ45', qty: totalTors, purchase: totalTors, unitPrice: SWITCH_PRICES.tor })
-    for (const mod of SFP_MODULE_OPTIONS) {
-      if (modules[mod.key] > 0) {
-        const packs = Math.ceil(modules[mod.key] / MODULE_PACK_SIZE)
-        shoppingList.push({ item: '5x SFP+ Modules RJ45 10Gbps', qty: modules[mod.key], purchase: ceilToPack(modules[mod.key]), unitPrice: MODULE_PRICES.sfp_pack, packQty: packs, isModule: true })
+    for (const mod of [...SFP_MODULE_OPTIONS, ...QSFP_MODULE_OPTIONS]) {
+      const qty = modules[mod.key] || 0
+      if (qty > 0) {
+        const packs = Math.ceil(qty / MODULE_PACK_SIZE)
+        shoppingList.push({
+          item: `5x ${mod.label}`,
+          qty,
+          purchase: ceilToPack(qty),
+          unitPrice: mod.packPrice,
+          packQty: packs,
+          isModule: true,
+        })
       }
-    }
-    if (modules.qsfp_40g_mmf > 0) {
-      const packs = Math.ceil(modules.qsfp_40g_mmf / MODULE_PACK_SIZE)
-      shoppingList.push({ item: '5x QSFP+ Module Fiber', qty: modules.qsfp_40g_mmf, purchase: ceilToPack(modules.qsfp_40g_mmf), unitPrice: MODULE_PRICES.qsfp_pack, packQty: packs, isModule: true })
     }
     const totalCost = shoppingList.reduce((s, r) => s + (r.isModule ? (r.packQty * r.unitPrice) : (r.purchase * r.unitPrice)), 0)
 
@@ -371,7 +403,7 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
     }
 
     if (selectedGw) {
-      const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
+      const gwSpd = gwUplinkSpeed(selectedGw, gwPortFill, moduleTypes)
       if (skipCoreSwitch) {
         topoLagLabels.push({ label: `${eff_gwToAgg}\u00d7 ${gwSpd}Gb = ${eff_gwToAgg * gwSpd}Gb`, color: '#06b6d4' })
       } else {
@@ -395,5 +427,5 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       shoppingList, totalCost,
       topoData: { columns: topoCols, edges: topoEdges, lagLabels: topoLagLabels },
     }
-  }, [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset])
+  }, [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, gwPortFill])
 }

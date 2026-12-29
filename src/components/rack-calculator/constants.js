@@ -21,17 +21,31 @@ export const CORE_QSFP_PORTS = 32
 export const QSFP_SPEED = 40
 
 export const GATEWAY_TYPES = [
-  { key: 'small', label: '4 SFP Gateway', desc: 'For the starting customers', maxUplinks: 2, corePortType: 'sfp' },
-  { key: 'medium', label: '16 SFP + 4 QSFP Gateway', desc: 'For the mid to late game customers', maxUplinks: 4, corePortType: 'qsfp' },
-  { key: 'large', label: '32 QSFP Gateway', desc: 'For the late game customers', maxUplinks: 32, corePortType: 'qsfp' },
+  { key: 'small', label: '4 SFP Gateway', desc: 'For the starting customers', maxUplinks: 2, corePortType: 'sfp', sfpSlots: 4, qsfpSlots: 0 },
+  { key: 'medium', label: '16 SFP + 4 QSFP Gateway', desc: 'For the mid to late game customers', maxUplinks: 4, corePortType: 'qsfp', sfpSlots: 16, qsfpSlots: 4 },
+  { key: 'large', label: '32 QSFP Gateway', desc: 'For the late game customers', maxUplinks: 32, corePortType: 'qsfp', sfpSlots: 0, qsfpSlots: 32 },
 ]
 
+// SFP+/SFP28 modules — fit any SFP slot
 export const SFP_MODULE_OPTIONS = [
+  { key: 'sfp_10g_eth', label: 'SFP+ RJ45 10Gb',   short: '10G RJ45',  speed: 10, packPrice: 250,  packKey: 'sfp_rj45_10g' },
+  { key: 'sfp_10g_smf', label: 'SFP+ Fiber 10Gb',  short: '10G Fiber', speed: 10, packPrice: 350,  packKey: 'sfp_fiber_10g' },
+  { key: 'sfp_25g_smf', label: 'SFP28 Fiber 25Gb', short: '25G Fiber', speed: 25, packPrice: 900,  packKey: 'sfp28_fiber_25g' },
+]
 
-  { key: 'sfp_10g_eth', label: '10Gb Ethernet', speed: 10 },
+// QSFP+ modules — fit any QSFP slot
+export const QSFP_MODULE_OPTIONS = [
+  { key: 'qsfp_40g_mmf', label: 'QSFP+ Fiber 40Gb', short: '40G Fiber', speed: 40, packPrice: 1500, packKey: 'qsfp_fiber_40g' },
 ]
 
 export const MODULE_PACK_SIZE = 5
+
+// Quick-pick presets for gateway module loadout
+export const GATEWAY_MODULE_PRESETS = [
+  { key: 'rj45_10g',  label: '10G RJ45',  sfp: 'sfp_10g_eth', qsfp: 'qsfp_40g_mmf' },
+  { key: 'fiber_10g', label: '10G Fiber', sfp: 'sfp_10g_smf', qsfp: 'qsfp_40g_mmf' },
+  { key: 'fiber_25g', label: '25G Fiber', sfp: 'sfp_25g_smf', qsfp: 'qsfp_40g_mmf' },
+]
 
 // ═══════════════════════════════════════════════
 //  In-game Prices
@@ -49,9 +63,10 @@ export const SWITCH_PRICES = {
 }
 export const RACK_PRICE = 1250
 export const GATEWAY_PRICES = { small: 0, medium: 0, large: 0 }
+// Legacy fallback (kept for compatibility) — real prices live on each module option
 export const MODULE_PRICES = {
-  sfp_pack: 250,  // 5x SFP+ Modules RJ45 10Gbps
-  qsfp_pack: 500, // 5x QSFP+ Module Fiber (estimated)
+  sfp_pack: 250,
+  qsfp_pack: 1500,
 }
 
 // ═══════════════════════════════════════════════

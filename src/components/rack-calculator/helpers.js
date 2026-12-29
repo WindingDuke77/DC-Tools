@@ -1,11 +1,14 @@
 import {
   RACK_TOTAL_U, SWITCH_RESERVED_U, MODULE_PACK_SIZE, SFP_MODULE_OPTIONS,
-  RACK_7U_PER,
+  QSFP_MODULE_OPTIONS, RACK_7U_PER,
 } from './constants'
 
 export const num = (v) => Math.max(0, parseInt(v) || 0)
 export const ceilToPack = (n) => Math.ceil(n / MODULE_PACK_SIZE) * MODULE_PACK_SIZE
 export const getSfpSpeed = (key) => (SFP_MODULE_OPTIONS.find(m => m.key === key)?.speed ?? 10)
+export const getQsfpSpeed = (key) => (QSFP_MODULE_OPTIONS.find(m => m.key === key)?.speed ?? 40)
+export const findModule = (key) =>
+  SFP_MODULE_OPTIONS.find(m => m.key === key) || QSFP_MODULE_OPTIONS.find(m => m.key === key) || null
 
 export function buildRack(servers, typeLabel, torU = SWITCH_RESERVED_U) {
   const c7 = servers.filter(s => s.size === 7).length
