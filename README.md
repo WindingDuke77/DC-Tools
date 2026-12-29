@@ -65,6 +65,16 @@ npm run lint      # Run ESLint
 npm test          # Planner and save editor tests
 ```
 
+## Keeping game data in sync
+
+The planner and the save editor read their numbers from `src/data/game.json`. That file is written from an installed copy of the game by [datacenter-mcp](https://github.com/WindingDuke77/datacenter-mcp). After a game update, set `DATACENTER_MCP_DIR` to a checkout of it and run:
+
+```bash
+npm run sync-game-data
+```
+
+It prints each value that changed. Customer icon names and the usable IPs per app are not in the game files, so the script keeps them from the existing file.
+
 ## Deployment
 
 Pushes to `main` auto-deploy to GitHub Pages via the included GitHub Actions workflow.
