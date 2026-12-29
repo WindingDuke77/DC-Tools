@@ -37,6 +37,12 @@ export default function RacksTab({ result, game }) {
     <div className="space-y-4">
       <section className={`${PANEL} p-4`}>
         <p className="text-sm text-gray-300 mb-3 tabular-nums">{result.racks.length} racks, {used}U used, {result.racks.length * rackU - used}U free. Select a rack to see what goes in it.</p>
+        {result.repeated.length > 0 && (
+          <p className="text-sm text-gray-300 mb-3 tabular-nums">
+            {result.repeated.slice(0, 3).map((g) => `${g.count} racks have the same contents as rack ${g.first + 1}`).join('; ')}.
+            {' '}Build one of each in the Designer Room ({game.building.designerRoom.xpToUnlock.toLocaleString('en-GB')} XP to unlock, and building in there is free), save it as a configuration and buy the others from the shop ready-made.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {result.racks.map((r, i) => (
             <button key={i} onClick={() => setOpen(i)} aria-pressed={i === open}

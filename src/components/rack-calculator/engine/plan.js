@@ -6,6 +6,7 @@ import { planStorage } from './storage.js'
 import { planNetwork } from './network.js'
 import { shoppingList, totals } from './cost.js'
 import { buildSteps } from './steps.js'
+import { planBuilding, repeatedRacks } from './building.js'
 
 export const SERVER_LABELS = { system: 'System X', risc: 'RISC', mainframe: 'Mainframe', gpu: 'GPU' }
 export const DEFAULT_OPTIONS = { strategy: 'cheapest', redundancy: false, networkRack: false, mixRacks: false, dualFabric: false, autoRequests: true, coins: 0 }
@@ -76,6 +77,8 @@ export function plan(game, input) {
     { item: game.switches.core, qty: network.core },
     { item: game.switches.router, qty: services.routers },
     { item: game.switches.firewall, qty: services.firewalls },
+    // The Internet device stands in the DMZ, behind a wall with a price of its own.
+    { item: { key: 'dmzWall', name: 'DMZ wall, to reach the Internet device', price: game.building.dmz.price, unlockXp: 0 }, qty: services.internet.length ? 1 : 0 },
     ...Object.entries(network.modules).map(([key, qty]) => ({ item: game.modules[key], qty })),
     ...storages.flatMap((s) => [
       { item: game.storage.box, qty: s.boxes },
@@ -85,8 +88,11 @@ export function plan(game, input) {
     ]),
   ])
 
+  const building = planBuilding(game.building, racks.length)
+  if (building.overflow) warnings.push(`${racks.length} racks do not fit: the building has ${racks.length - building.overflow} rack places on its ${game.building.floors.length} floors`)
+
   const result = {
-    options, customers, racks, network, services, shopping, warnings,
+    options, customers, racks, network, services, shopping, warnings, building, repeated: repeatedRacks(racks), dmzPrice: game.building.dmz.price,
     cables: { ...network.cables, fibre: (network.cables.fibre ?? 0) + storages.reduce((s, x) => s + x.fibreCables, 0) },
     totals: {
       ...totals(shopping, customers, Number(options.coins) || 0),

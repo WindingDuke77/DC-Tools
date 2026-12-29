@@ -10,6 +10,10 @@ import { NO_EDITS, applyEdits } from './applyEdits.js'
 const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-GB', { maximumFractionDigits: 2 }) : String(n))
 
 // What the shop calls each unlock key. Servers and switches have no stored name, so theirs come from the planner's data.
+// The wall list in the order saves store it: one stretch per floor, then the single DMZ wall.
+const AREAS = game.building.floors.reduce((list, floor) => [...list, { name: floor.name.toLowerCase(), label: floor.name, start: list.reduce((n, a) => n + a.count, 0), count: floor.walls }], [])
+AREAS.push({ name: 'DMZ', label: 'DMZ, the room with the Internet device', start: AREAS.reduce((n, a) => n + a.count, 0), count: 1 })
+
 const UNLOCK_NAMES = (() => {
   const names = new Map(game.shopUnlocks.map((u) => [u.guid, u.name]))
   const byKey = new Map(game.shopUnlocks.map((u) => [u.key, u.guid]))
@@ -87,7 +91,7 @@ function Editor({ file, onClose }) {
   const info = file.info
   const deferred = useDeferredValue(edits)
   const outcome = useMemo(() => {
-    try { return applyEdits(file.bytes, deferred, game.wallUids) } catch (e) { return { error: e.message } }
+    try { return applyEdits(file.bytes, deferred, game.wallUids, AREAS) } catch (e) { return { error: e.message } }
   }, [file, deferred])
 
   const base = file.name.replace(/\.save$/i, '')
@@ -145,6 +149,16 @@ function Editor({ file, onClose }) {
         <Section title="Walls" hint={`${info.walls.open} of ${info.walls.total} walls open in this save.`}>
           <Choice name="walls" value={edits.walls} onChange={(v) => set({ walls: v })}
             options={[['keep', 'Leave as they are'], ['open', 'Open every wall'], ['close', 'Close every wall']]} />
+          {info.walls.total === game.wallUids.length && AREAS.map((area) => (
+            <div key={area.name} className="mt-3">
+              <p className="text-sm text-gray-200 mb-1">{area.label}, {area.count === 1 ? '1 wall' : `${area.count} walls`}</p>
+              <Choice name={`walls-${area.name}`} value={edits.wallAreas[area.name] ?? 'keep'} onChange={(v) => set({ wallAreas: { ...edits.wallAreas, [area.name]: v } })}
+                options={[['keep', 'Leave'], ['open', 'Open'], ['close', 'Close']]} />
+            </div>
+          ))}
+          {info.walls.total === game.wallUids.length && (
+            <p className="text-xs text-gray-400 mt-2">A choice for one area wins over the choice for every wall. In the game the DMZ wall costs {game.building.dmz.price.toLocaleString('en-GB')} coins.</p>
+          )}
         </Section>
 
         <Section title="Command centre">

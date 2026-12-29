@@ -115,6 +115,15 @@ function setAllWalls(model, open, wallUids, edit) {
 export const openAllWalls = (model, wallUids) => setAllWalls(model, true, wallUids, 'openAllWalls')
 export const closeAllWalls = (model, wallUids) => setAllWalls(model, false, wallUids, 'closeAllWalls')
 
+// One stretch of the wall list: a floor, or the DMZ wall. Walls are stored ground floor first, then the second
+// floor, then the DMZ, so a save from before the second floor has no such stretch and is refused.
+export function setWallRange(model, wallUids, { name, start, count }, open) {
+  const total = values(held(model, root(model), 'isWallOpened')).length
+  if (start + count > total) throw new Error(`This save has ${total} walls, so it has no ${name}`)
+  const done = editWalls(model, wallUids, (at) => (at >= start && at < start + count ? Boolean(open) : undefined))
+  return changed('setWallRange', `${open ? 'Opened' : 'Closed'} ${done.count} walls of the ${name}`, done.count)
+}
+
 // ---- Command centre ----
 // Hiring technicians is not offered: a hired slot goes with an entry in SaveData.technicianData and with the
 // salary in the balance sheet, and the flag alone gives a state the game does not write.

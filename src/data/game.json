@@ -7,6 +7,10 @@
   "eolHours is the end of life the shop shows. Device prefabs carry a separate eolTime that differs for some items; which the game applies is not confirmed.",
   "storage.parityDisks comes from the game's storage tutorial text, not from a stored value.",
   "Usable IPs per app are not in the game files and are not exported.",
+  "customers[].basePorts and baseFittedModules are those of the customer base with the same number as the customer id, which assumes base N hosts customer N. The game assigns customers to bases at run time and a save often shows another pairing; in nine of ten saves checked the base a customer sat on still had the same number of ports as given here, in one it did not for 5 of 34 customers.",
+  "building.floors are in wall index order: wallUids lists the ground floor walls first, then the second floor walls, then the one DMZ wall. floorPatchPanels.linksEach is half the ports of a built-in panel, which has one row of ports on each floor.",
+  "building.dmz.price is not stored in the game files: 50,000 was read from the running game (MainGameManager.wallPriceInternet) and matches in-game text 299. building.wallPriceGrowth is inferred from the wall prices in saves (wallPrice x 1.02 for each wall bought), not read. building.designerRoom.xpToUnlock is the code constant ComputerShop.designerRoomXpToUnlock.",
+  "Confirmed in the running game: unlocking the Designer Room spends the XP, items ordered inside the Designer Room cost nothing, and the Internet device has IP 0.0.0.0 and no speed limit.",
   "serviceRequests: a customer's requests depend on the order it was signed, not on which customer it is. subnetSignUps and internetSignUps list the sign-up numbers (first customer signed = 1) that get that request; from networkFirstCustomer on every customer gets both. Storage requests start at storageFirstCustomer, only for System X and RISC apps, each for the larger of storageMinTB and storageTBPerAppValue x (app IOPS / 10,000) TB; a save shows that not every such app gets one, and the condition is not known. Checked against a save with all 34 customers."
  ],
  "iopsPerGbit": 20000,
@@ -2030,5 +2034,34 @@
   -243965743,
   969341980,
   -384709104
- ]
+ ],
+ "building": {
+  "floors": [
+   {
+    "name": "Ground floor",
+    "walls": 306,
+    "rackMounts": 512
+   },
+   {
+    "name": "Second floor",
+    "walls": 324,
+    "rackMounts": 512
+   }
+  ],
+  "dmz": {
+   "price": 50000,
+   "rackMounts": 24,
+   "internetPorts": 192
+  },
+  "wallPrice": 1000,
+  "wallPriceGrowth": 1.02,
+  "floorPatchPanels": {
+   "count": 12,
+   "linksEach": 10
+  },
+  "designerRoom": {
+   "xpToUnlock": 50000,
+   "rackMounts": 1
+  }
+ }
 }

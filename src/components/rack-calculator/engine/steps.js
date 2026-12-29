@@ -4,9 +4,10 @@ const n = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many
 export function buildSteps(plan) {
   const steps = []
   const add = (group, text) => steps.push({ id: `${group}-${steps.length}`, group, text })
-  const { network, services, racks, customers } = plan
+  const { network, services, racks, customers, building } = plan
 
-  add('Racks', `Place ${n(racks.length, 'rack')}.`)
+  add('Racks', `Place ${n(racks.length, 'rack')}${building.upstairs ? `: ${building.floors.map((f) => `${f.racks} on the ${f.name.toLowerCase()}`).join(', ')}` : ''}.`)
+  if (building.upstairs) add('Racks', `Customer bases are all downstairs, so link the floors through the patch panels built into the east and west walls (${building.floorLinks} fibre links in all).`)
   for (const c of customers) {
     for (const app of c.apps) {
       const parts = [app.servers.n7 && `${app.servers.n7} x 7U`, app.servers.n3 && `${app.servers.n3} x 3U`].filter(Boolean).join(' + ')
@@ -28,6 +29,7 @@ export function buildSteps(plan) {
     for (const name of services.subnet) add('Services', `${name}: on the router create a new subnet with an unused VLAN, route it to the customer's app VLAN, then move the requested servers into it.`)
   }
   if (services.firewalls) {
+    add('Services', `Buy the DMZ wall on the east side of the starting room (${plan.dmzPrice.toLocaleString('en-GB')} coins): the Internet device is behind it.`)
     add('Services', `Rack ${n(services.firewalls, 'firewall')}${services.firewalls > 1 ? ' and give them the same cluster IP, with a cable between them' : ''}.`)
     for (const name of services.internet) add('Services', `${name}: create a subnet on the router, route it to the app's VLAN with the firewall as next hop, add a firewall rule allowing the app's TCP ports (System X 80 and 443, RISC 22 and 5432, GPU 1521, Mainframe 3270), and cable the firewall to the Internet device.`)
   }

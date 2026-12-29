@@ -28,9 +28,11 @@ Pick one customer, or several to plan a whole data centre. The planner works out
 
 - Servers per app within the usable IPs of its subnet: cheapest mix, fewest servers, 3U only or 7U only
 - Network sized from ports and bandwidth: access switches in the racks, aggregation and core only when needed, LACP links, SFP and QSFP modules
-- Router and firewall for subnet and internet access requests
+- Service requests worked out from the order you sign customers, the way the game hands them out, with the router, the firewall and the DMZ wall they need
 - Storage requests: storage boxes, disks, HBA cards and storage switches by the game's SAN rules
 - Cost, upkeep per hour, the XP and reputation the plan needs, and an optional budget check
+- Floor space: racks per floor, when the second floor is needed, and an estimate of the walls to open
+- Racks with the same contents are pointed out, ready to save as one configuration in the Designer Room
 - Build steps you can tick off, saved plans and share links
 
 ### Save Editor
@@ -38,8 +40,9 @@ Pick one customer, or several to plan a whole data centre. The planner works out
 Open a Data Center `.save` file, change it, and download the result. The editor reads the whole save rather than searching for byte patterns, so it works across game versions and changes only what you ask for.
 
 - Coins, XP, reputation, wall price and the save name
-- Shop items one by one or all at once, and every wall
-- Technician slots and command centre settings
+- Shop items one by one or all at once
+- Walls all at once, or the ground floor, the second floor and the DMZ on their own
+- Command centre settings
 - Repair broken devices, switch devices on, reset customer downtime timers, clear tutorial objectives
 - Before the download it reads its own output back and lists every value that differs from your file
 - Runs in your browser. The save is never uploaded

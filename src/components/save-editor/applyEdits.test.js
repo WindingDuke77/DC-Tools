@@ -44,3 +44,14 @@ test('an impossible edit is refused with a reason', () => {
   assert.throws(() => applyEdits(base, { ...NO_EDITS, unlocks: { 'no-such-key': true } }, wallUids), /no shop unlock "no-such-key"/)
   assert.throws(() => applyEdits(new Uint8Array([1, 2, 3]), NO_EDITS, wallUids))
 })
+
+test('walls can be opened one area at a time, and an area the save lacks is refused', () => {
+  const ground = { name: 'ground floor', start: 0, count: 306 }
+  const second = { name: 'second floor', start: 306, count: 324 }
+  const before = describe(openSave(base))
+  const out = applyEdits(base, { ...NO_EDITS, wallAreas: { 'ground floor': 'open' } }, wallUids, [ground, second])
+  assert.equal(describe(openSave(out.bytes)).walls.open, Math.min(306, before.walls.total))
+  assert.ok(out.changes.every((c) => /^(isWallOpened|openedWallUIDs)/.test(c.path)))
+  // The shipped save is from before the second floor.
+  assert.throws(() => applyEdits(base, { ...NO_EDITS, wallAreas: { 'second floor': 'open' } }, wallUids, [ground, second]), /no second floor/)
+})

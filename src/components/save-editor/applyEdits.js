@@ -4,7 +4,7 @@ import * as save from './saveModel.js'
 
 export const NO_EDITS = {
   coins: '', xp: '', reputation: '', wallPrice: '', saveName: '',
-  unlockAll: 'keep', unlocks: {}, walls: 'keep', commandLevel: '', autoClearWarnings: 'keep',
+  unlockAll: 'keep', unlocks: {}, walls: 'keep', wallAreas: {}, commandLevel: '', autoClearWarnings: 'keep',
   repairAll: false, powerOnAll: false, resetTimers: false, resolveRequests: false, clearTutorials: false,
 }
 
@@ -12,7 +12,8 @@ const NUMBERS = [['coins', save.setCoins], ['xp', save.setXp], ['reputation', sa
 
 // original: the save as a Uint8Array. Returns { bytes, notes, changes }: the edited save, one line per edit that
 // did something or has something to say, and every value that differs from the original as { path, from, to }.
-export function applyEdits(original, edits, wallUids) {
+// areas: [{ name, start, count }], the stretches of the wall list that edits.wallAreas can name.
+export function applyEdits(original, edits, wallUids, areas = []) {
   const model = save.openSave(original)
   // An untouched form (the page's starting state and its reset) has nothing to write or to compare.
   if (edits === NO_EDITS) return { bytes: original, notes: [], changes: [] }
@@ -27,6 +28,7 @@ export function applyEdits(original, edits, wallUids) {
   for (const [key, unlocked] of Object.entries(edits.unlocks)) run(save.setUnlock(model, key, unlocked))
   if (edits.walls === 'open') run(save.openAllWalls(model, wallUids))
   if (edits.walls === 'close') run(save.closeAllWalls(model, wallUids))
+  for (const area of areas) if (['open', 'close'].includes(edits.wallAreas[area.name])) run(save.setWallRange(model, wallUids, area, edits.wallAreas[area.name] === 'open'))
   const centre = {
     ...(edits.commandLevel !== '' ? { level: Number(edits.commandLevel) } : {}),
     ...(edits.autoClearWarnings !== 'keep' ? { autoClearWarnings: edits.autoClearWarnings === 'on' } : {}),

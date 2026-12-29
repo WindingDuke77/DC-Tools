@@ -6,6 +6,7 @@ import { plan } from './plan.js'
 import { serverMix, ipsForIops } from './servers.js'
 import { disksFor, planStorage } from './storage.js'
 import { requestsFor } from './services.js'
+import { planBuilding, repeatedRacks } from './building.js'
 
 const game = JSON.parse(fs.readFileSync(new URL('../../../data/game.json', import.meta.url), 'utf8'))
 const row = (p, key) => p.shopping.find((r) => r.key === key)
@@ -138,4 +139,24 @@ test('custom requirements and an empty plan', () => {
   assert.ok(p.totals.shortfall > 0)
   assert.equal(p.customers[0].storage.hbas, 2)
   assert.ok(row(p, game.storage.hba.key).qty === 2 && row(p, game.storage.box.key).qty === 1)
+})
+
+test('the building: floors, the DMZ wall and repeated racks', () => {
+  const b = game.building
+  assert.deepEqual(planBuilding(b, 10).floors.map((f) => f.racks), [10, 0])
+  // 600 racks: 512 downstairs, 88 up; 1,100 do not fit two floors of 512.
+  assert.deepEqual([planBuilding(b, 600).upstairs, planBuilding(b, 600).overflow, planBuilding(b, 1100).overflow], [88, 0, 76])
+  // Two walls from a new game: 1,000 then 1,020.
+  const two = planBuilding({ ...b, floors: [{ name: 'Ground floor', walls: 2, rackMounts: 2 }] }, 2)
+  assert.deepEqual([two.walls, two.wallCost], [2, 2020])
+  assert.equal(planBuilding(b, 1).floorLinks, 120)
+
+  const same = { accessU: 1, devices: [], servers: [{ type: 'system', size: '3u' }, { type: 'risc', size: '7u' }] }
+  const other = { accessU: 1, devices: [{ kind: 'core' }], servers: [] }
+  assert.deepEqual(repeatedRacks([other, same, { ...same, servers: [...same.servers].reverse() }]), [{ first: 1, count: 2 }])
+
+  const net = plan(game, { customers: [{ id: 18, internetRequest: true }], options: { autoRequests: false } })
+  assert.equal(row(net, 'dmzWall').total, b.dmz.price)
+  assert.ok(net.steps.some((s) => s.text.includes('DMZ wall')))
+  assert.equal(row(plan(game, { customers: [{ id: 0 }] }), 'dmzWall'), undefined)
 })
