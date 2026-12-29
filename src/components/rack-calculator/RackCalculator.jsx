@@ -12,6 +12,10 @@ import { MiniRack, RackDetail, SLOT_COLORS } from './RackVisuals'
 import CustomerPresetModal from './CustomerPresetModal'
 import TopologyDiagram from './TopologyDiagram'
 import useRackCalculator from './useRackCalculator'
+import { SAN_DISKS } from './san'
+import { GATEWAY_TARGETS, RACK_DEVICES } from './constants'
+
+const DEFAULT_EXTRAS = { routers: '', firewalls: '', sanTB: '', disk: '7.68tb' }
 
 export default function RackCalculator() {
   // ── State ──
@@ -19,6 +23,8 @@ export default function RackCalculator() {
   const [gatewayType, setGatewayType] = useState("small")
   const [redundancyEnabled, setRedundancyEnabled] = useState(false)
   const [skipCoreSwitch, setSkipCoreSwitch] = useState(false)
+  const [directToTor, setDirectToTor] = useState(false)
+  const [extras, setExtras] = useState(DEFAULT_EXTRAS)
   const [mixedRacks, setMixedRacks] = useState(false)
   const [dedicatedNetworkRack, setDedicatedNetworkRack] = useState(false)
   const [moduleTypes, setModuleTypes] = useState({ gwToCore: 'sfp_10g_smf' })
@@ -40,9 +46,9 @@ export default function RackCalculator() {
   const OFFERS_KEY = 'dc-tools-offers'
 
   const getConfig = useCallback(() => ({
-    iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset,
+    iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, directToTor, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, extras,
     customerName: selectedCustomer?.name || null,
-  }), [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, selectedCustomer])
+  }), [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, directToTor, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, extras, selectedCustomer])
 
   const applyConfig = useCallback((cfg) => {
     if (cfg.iopsInputs) setIopsInputs(cfg.iopsInputs)
@@ -50,6 +56,9 @@ export default function RackCalculator() {
     if (cfg.redundancyEnabled !== undefined) setRedundancyEnabled(cfg.redundancyEnabled)
     else if (cfg.fallbackEnabled !== undefined) setRedundancyEnabled(cfg.fallbackEnabled)
     if (cfg.skipCoreSwitch !== undefined) setSkipCoreSwitch(cfg.skipCoreSwitch)
+    // Offers saved before these existed load with them off.
+    setDirectToTor(!!cfg.directToTor)
+    setExtras({ ...DEFAULT_EXTRAS, ...cfg.extras })
     if (cfg.mixedRacks !== undefined) setMixedRacks(cfg.mixedRacks)
     if (cfg.dedicatedNetworkRack !== undefined) setDedicatedNetworkRack(cfg.dedicatedNetworkRack)
     if (cfg.moduleTypes) setModuleTypes(cfg.moduleTypes)
@@ -221,7 +230,7 @@ export default function RackCalculator() {
   const handleIOPS = (key, val) => setIopsInputs(p => ({ ...p, [key]: val.replace(/\D/g, '') }))
 
   // ── Calculations ──
-  const results = useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset })
+  const results = useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, directToTor, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, extras })
 
   const buildSteps = useMemo(() => {
     if (!results) return []
@@ -240,20 +249,28 @@ export default function RackCalculator() {
     if (results.totalAggs > 0) steps.push({ text: `Install ${results.totalAggs} Aggregation switch${results.totalAggs !== 1 ? 'es' : ''}`, cat: 'build' })
     if (results.totalCores > 0) steps.push({ text: `Install ${results.totalCores} Core switch${results.totalCores !== 1 ? 'es' : ''}`, cat: 'build' })
     const sfpTotal = Object.entries(results.modules).filter(([k]) => k !== 'qsfp_40g_mmf').reduce((s, [, v]) => s + v, 0)
-    if (sfpTotal > 0) steps.push({ text: `Install ${sfpTotal} SFP module${sfpTotal !== 1 ? 's' : ''} (buy ${Math.ceil(sfpTotal / MODULE_PACK_SIZE)} pack${Math.ceil(sfpTotal / MODULE_PACK_SIZE) !== 1 ? 's' : ''}) in Aggregation switches`, cat: 'modules' })
+    if (sfpTotal > 0) steps.push({ text: `Install ${sfpTotal} SFP module${sfpTotal !== 1 ? 's' : ''} (buy ${Math.ceil(sfpTotal / MODULE_PACK_SIZE)} pack${Math.ceil(sfpTotal / MODULE_PACK_SIZE) !== 1 ? 's' : ''}) in ${results.directToTor ? 'the gateway' : 'Aggregation switches'}`, cat: 'modules' })
     if (results.modules.qsfp_40g_mmf > 0) {
       const packs = Math.ceil(results.modules.qsfp_40g_mmf / MODULE_PACK_SIZE)
       steps.push({ text: `Install ${results.modules.qsfp_40g_mmf} QSFP module${results.modules.qsfp_40g_mmf !== 1 ? 's' : ''} (buy ${packs} pack${packs !== 1 ? 's' : ''}) in ${results.totalCores > 0 ? 'Core &' : ''} Aggregation switches`, cat: 'modules' })
     }
     steps.push({ text: `Cable ${results.totalServers} server${results.totalServers !== 1 ? 's' : ''} to their Top of Rack switches (Ethernet)`, cat: 'cable' })
-    steps.push({ text: `Cable ${results.totalTors} Top of Rack uplink${results.totalTors !== 1 ? 's' : ''} to Aggregation switches`, cat: 'cable' })
+    steps.push({ text: `Cable ${results.totalTors} Top of Rack uplink${results.totalTors !== 1 ? 's' : ''} to ${results.directToTor ? 'the gateway' : 'Aggregation switches'}`, cat: 'cable' })
     if (results.totalCores > 0) {
       const links = results.totalAggs * results.effectiveUplinks.coreToAgg
       steps.push({ text: `Cable ${links} fiber connection${links !== 1 ? 's' : ''} from Aggregation to Core switches`, cat: 'cable' })
     }
-    if (results.selectedGateway) {
+    if (results.selectedGateway && !results.directToTor) {
       const target = skipCoreSwitch ? 'Aggregation' : 'Core'
       steps.push({ text: `Connect the ${results.selectedGateway.label} to ${target} switch${(skipCoreSwitch ? results.totalAggs : results.totalCores) > 1 ? 'es' : ''}`, cat: 'cable' })
+    }
+    const plural = (n, word) => `${n} ${word}${n !== 1 ? 's' : ''}`
+    if (results.routers > 0) steps.push({ text: `Install ${plural(results.routers, 'Router')} and create the subnets and routes the service requests ask for`, cat: 'build' })
+    if (results.firewalls > 0) steps.push({ text: `Install ${plural(results.firewalls, 'Firewall')} between the new subnet and the customer subnet, then allow TCP 443`, cat: 'build' })
+    if (results.san) {
+      steps.push({ text: `Install ${plural(results.san.boxes, 'Storage Box')} (3U) with ${plural(results.san.disks, `${results.sanDisk.label} disk`)} and ${plural(results.san.sanSwitches, 'Storage Switch')}`, cat: 'build' })
+      steps.push({ text: `Insert ${plural(results.san.hbaCards, 'HBA card')} into System X or RISC servers (one per server)`, cat: 'modules' })
+      steps.push({ text: 'Cable both HBA ports to the Storage Switch with fiber, then the Storage Switch to the Storage Box. Never join SAN and LAN.', cat: 'cable' })
     }
     return steps
   }, [results, skipCoreSwitch])
@@ -501,14 +518,34 @@ export default function RackCalculator() {
               </button>
             ))}
           </div>
+          <p className="text-xs text-gray-500 mt-6 mb-3">The gateway connects to:</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {GATEWAY_TARGETS.map(t => {
+              const active = (directToTor ? 'tor' : skipCoreSwitch ? 'agg' : 'core') === t.key
+              return (
+                <button key={t.key} aria-pressed={active}
+                  onClick={() => { setDirectToTor(t.key === 'tor'); setSkipCoreSwitch(t.key !== 'core') }}
+                  className={`bg-gray-900 border rounded-xl p-4 text-left transition-colors ${active ? 'border-indigo-500 ring-1 ring-indigo-500/50' : 'border-gray-800 hover:border-gray-700'}`}>
+                  <p className="font-medium text-sm mb-1">{t.label}</p>
+                  <p className="text-xs text-gray-500">{t.desc}</p>
+                  {t.key === 'agg' && results && !skipCoreSwitch && !redundancyEnabled && results.selectedGateway && results.totalAggs <= results.selectedGateway.maxUplinks && (
+                    <p className="text-xs text-green-400 mt-1">Recommended - only {results.totalAggs} Aggregation switch{results.totalAggs !== 1 ? 'es' : ''} needed</p>
+                  )}
+                </button>
+              )
+            })}
+          </div>
           {results?.gwInsufficient && (
             <div className="mt-4 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex items-start gap-3">
               <span className="text-red-400 text-lg leading-none">&#9888;</span>
               <div>
                 <p className="text-sm font-medium text-red-400">Gateway too small</p>
                 <p className="text-xs text-red-400/70">
-                  {results.selectedGateway.label} max throughput is {results.gwMaxThroughput}Gb ({results.selectedGateway.maxUplinks} uplinks),
-                  but {results.totalBandwidth.toFixed(2)} Gb/s is required. Consider upgrading to a larger gateway.
+                  {results.directToTor
+                    ? <>{results.selectedGateway.label} has {results.selectedGateway.sfpPorts} SFP port{results.selectedGateway.sfpPorts !== 1 ? 's' : ''} for RJ45 modules,
+                      but {results.totalTors} uplink{results.totalTors !== 1 ? 's are' : ' is'} needed, one per switch. Connect through Aggregation switches instead.</>
+                    : <>{results.selectedGateway.label} max throughput is {results.gwMaxThroughput}Gb ({results.selectedGateway.maxUplinks} uplinks),
+                      but {results.totalBandwidth.toFixed(2)} Gb/s is required. Consider upgrading to a larger gateway.</>}
                 </p>
               </div>
             </div>
@@ -548,17 +585,6 @@ export default function RackCalculator() {
               </div>
             </label>
             <label className="flex items-center gap-3 bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 cursor-pointer select-none">
-              <input type="checkbox" checked={skipCoreSwitch} onChange={e => setSkipCoreSwitch(e.target.checked)}
-                className="w-4 h-4 rounded bg-gray-800 border-gray-700 text-indigo-500 focus:ring-indigo-500" />
-              <div>
-                <p className="font-medium text-sm">Skip Core Switch</p>
-                <p className="text-xs text-gray-500">Gateway connects directly to Aggregation switches (no Core layer)</p>
-                {results && !skipCoreSwitch && !redundancyEnabled && results.selectedGateway && results.totalAggs <= results.selectedGateway.maxUplinks && (
-                  <p className="text-xs text-green-400 mt-1">Recommended - only {results.totalAggs} Aggregation switch{results.totalAggs !== 1 ? 'es' : ''} needed</p>
-                )}
-              </div>
-            </label>
-            <label className="flex items-center gap-3 bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 cursor-pointer select-none">
               <input type="checkbox" checked={mixedRacks} onChange={e => setMixedRacks(e.target.checked)}
                 className="w-4 h-4 rounded bg-gray-800 border-gray-700 text-indigo-500 focus:ring-indigo-500" />
               <div>
@@ -582,6 +608,48 @@ export default function RackCalculator() {
 
 
 
+
+        {/* ════════════════════════════════════════ */}
+        {/*  SERVICE REQUESTS                       */}
+        {/* ════════════════════════════════════════ */}
+        <section className="mb-10">
+          <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4"><span className="text-indigo-400 mr-1">Step 5</span> &mdash; Service Requests <span className="text-[10px] text-gray-600 ml-1 normal-case">optional</span></h2>
+          <p className="text-xs text-gray-500 mb-4">Customers ask for a dedicated subnet (router), internet access (router and firewall) or SAN storage. Each unfinished request lowers that customer's income by 25%.</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <label className="bg-gray-900 border border-gray-800 rounded-xl p-4 block">
+              <span className="font-medium text-sm block mb-3">Routers</span>
+              <input type="number" min="0" inputMode="numeric" placeholder="0" value={extras.routers}
+                onChange={e => setExtras({ ...extras, routers: e.target.value })} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+            </label>
+            <label className="bg-gray-900 border border-gray-800 rounded-xl p-4 block">
+              <span className="font-medium text-sm block mb-3">Firewalls</span>
+              <input type="number" min="0" inputMode="numeric" placeholder="0" value={extras.firewalls}
+                onChange={e => setExtras({ ...extras, firewalls: e.target.value })} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+            </label>
+            <label className="bg-gray-900 border border-gray-800 rounded-xl p-4 block">
+              <span className="font-medium text-sm block mb-3">SAN storage (TB)</span>
+              <input type="number" min="0" inputMode="numeric" placeholder="0" value={extras.sanTB}
+                onChange={e => setExtras({ ...extras, sanTB: e.target.value })} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+            </label>
+            <label className="bg-gray-900 border border-gray-800 rounded-xl p-4 block">
+              <span className="font-medium text-sm block mb-3">Storage disk size</span>
+              <select value={extras.disk} onChange={e => setExtras({ ...extras, disk: e.target.value })} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500">
+                {SAN_DISKS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+              </select>
+            </label>
+          </div>
+          {results?.san && (
+            <p className="text-xs text-gray-500 mt-3">
+              {results.san.boxes} Storage Box{results.san.boxes !== 1 ? 'es' : ''}, {results.san.disks} disks, {results.san.sanSwitches} Storage Switch{results.san.sanSwitches !== 1 ? 'es' : ''}, {results.san.hbaCards} HBA card{results.san.hbaCards !== 1 ? 's' : ''}.
+              Disks are sized with N+2 protection and 2.5:1 data reduction; each server carries up to 32 TB.
+            </p>
+          )}
+          {results?.sanWarning && (
+            <p className="text-xs text-amber-400 mt-2">
+              {results.san.hbaCards} HBA cards need {results.san.hbaCards} System X or RISC servers, but this plan has {results.servers.system.total + results.servers.risc.total}. Add servers or lower the storage.
+            </p>
+          )}
+        </section>
 
         {/* ════════════════════════════════════════ */}
         {/*  OUTPUTS                                */}
@@ -613,7 +681,7 @@ export default function RackCalculator() {
                 <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
                   <p className="text-2xl font-bold">{results.totalTors + results.totalAggs + results.totalCores}</p>
                   <p className="text-xs text-gray-400 mt-1">Switches</p>
-                  <p className="text-[10px] text-gray-600 mt-0.5">{results.totalTors} ToR + {results.totalAggs} Agg{results.totalCores > 0 ? ` + ${results.totalCores} Core` : ''}</p>
+                  <p className="text-[10px] text-gray-600 mt-0.5">{results.totalTors} ToR{results.totalAggs > 0 ? ` + ${results.totalAggs} Agg` : ''}{results.totalCores > 0 ? ` + ${results.totalCores} Core` : ''}</p>
                 </div>
                 <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
                   <p className="text-2xl font-bold">{results.totalBandwidth.toFixed(1)} <span className="text-base font-normal text-gray-500">Gb/s</span></p>
@@ -715,6 +783,12 @@ export default function RackCalculator() {
                   <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: SLOT_COLORS.agg, opacity: 0.65 }} />
                   Agg Switch
                 </span>
+                {RACK_DEVICES.filter(d => results.rackList.some(r => r[d.field] > 0) && !['torSwitches', 'coreSwitches', 'aggSwitches'].includes(d.field)).map(d => (
+                  <span key={d.field} className="flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: d.color, opacity: 0.65 }} />
+                    {d.label}
+                  </span>
+                ))}
                 {SERVER_TYPES.map(t => (
                   <span key={t.key} className="flex items-center gap-1.5">
                     <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: t.color, opacity: 0.65 }} />
@@ -803,7 +877,7 @@ export default function RackCalculator() {
                     </tr>
                     )}
                     <tr>
-                      <td className="px-4 py-2 text-gray-300">Aggregation &rarr; Top of Rack</td>
+                      <td className="px-4 py-2 text-gray-300">{results.directToTor ? 'Gateway' : 'Aggregation'} &rarr; Top of Rack</td>
                       <td className="px-4 py-2 text-right">{results.lagSummary.aggToTor.links}</td>
                       <td className="px-4 py-2 text-right font-bold">{results.lagSummary.aggToTor.throughput}</td>
                       <td className="px-4 py-2 text-right text-gray-400">{results.lagSummary.aggToTor.required.toFixed(2)} Gb/s</td>
@@ -843,6 +917,7 @@ export default function RackCalculator() {
                   <p className="text-xs text-gray-500">{CORE_QSFP_PORTS} QSFP ports each</p>
                 </div>
                 )}
+                {results.totalAggs > 0 && (
                 <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-orange-400 text-lg">&#9670;</span>
@@ -852,6 +927,7 @@ export default function RackCalculator() {
                   <p className="text-xs text-gray-500">{AGG_SFP_PORTS} SFP + {AGG_QSFP_PORTS} QSFP each</p>
                   <p className="text-xs text-gray-500">{results.torsPerAgg} Top of Rack per Agg (max)</p>
                 </div>
+                )}
                 <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-gray-400 text-lg">&#9642;</span>

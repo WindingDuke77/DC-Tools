@@ -5,10 +5,12 @@ import {
   CORE_QSFP_PORTS, QSFP_SPEED, GATEWAY_TYPES, SFP_MODULE_OPTIONS,
   MODULE_PACK_SIZE, SERVER_PRICES, SWITCH_PRICES, RACK_PRICE,
   GATEWAY_PRICES, MODULE_PRICES, RACK_7U_PER, RACK_3U_PER, RACK_PRESETS,
+  ROUTER_PRICE, FIREWALL_PRICE, SAN_PRICES,
 } from './constants'
+import { planSan, SAN_DISKS } from './san'
 import { num, ceilToPack, getSfpSpeed, buildRack } from './helpers'
 
-export default function useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset }) {
+export default function useRackCalculator({ iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, directToTor, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, extras }) {
   return useMemo(() => {
     // Resolve rack preset
     const preset = RACK_PRESETS.find(p => p.key === rackPreset) || RACK_PRESETS[0]
@@ -130,7 +132,10 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
 
     // ── Aggregation Switches ──
     let torsPerAgg, totalAggs, aggsPerPath = 0
-    if (redundancyEnabled) {
+    if (directToTor) {
+      torsPerAgg = 0
+      totalAggs = 0
+    } else if (redundancyEnabled) {
       torsPerAgg = AGG_SFP_PORTS
       const torsPerPath = Math.ceil(totalTors / 2)
       aggsPerPath = Math.max(1, Math.ceil(torsPerPath / torsPerAgg))
@@ -143,7 +148,15 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
     // ── Core Switches ──
     let totalCores
     let eff_gwToAgg = 0
-    if (skipCoreSwitch) {
+    if (directToTor) {
+      // Gateway SFP ports (RJ45 modules) cable straight into the 16 x RJ45 switches, one 10Gb uplink each.
+      totalCores = 0
+      gwToCoreLinks = 0
+      if (selectedGw) {
+        gwMaxThroughput = selectedGw.sfpPorts * 10
+        gwInsufficient = totalTors > selectedGw.sfpPorts
+      }
+    } else if (skipCoreSwitch) {
       totalCores = 0
       if (selectedGw) {
         const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
@@ -171,7 +184,7 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       torToServer: 1,
       aggToTor: 1,
       coreToAgg: redundancyEnabled ? 1 : coreToAggLinks,
-      gwToCore: skipCoreSwitch ? 0 : gwToCoreLinks,
+      gwToCore: skipCoreSwitch || directToTor ? 0 : gwToCoreLinks,
     }
 
     if (redundancyEnabled && selectedGw && selectedGw.maxUplinks < totalCores) {
@@ -185,54 +198,68 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       rackList.forEach((r, i) => { r.torCount = torsPerRack[i] })
     }
 
-    // ── Place Core & Agg switches into racks ──
-    const switchesToPlace = []
-    for (let i = 0; i < totalCores; i++) switchesToPlace.push({ kind: 'core', u: CORE_SWITCH_U })
-    for (let i = 0; i < totalAggs; i++) switchesToPlace.push({ kind: 'agg', u: AGG_SWITCH_U })
-    if (preset.noSwitch) {
-      for (let i = 0; i < totalTors; i++) switchesToPlace.push({ kind: 'tor', u: SWITCH_RESERVED_U })
+    // ── Extras: routers, firewalls and SAN storage (service requests) ──
+    const routers = num(extras?.routers)
+    const firewalls = num(extras?.firewalls)
+    const sanDisk = SAN_DISKS.find(d => d.key === extras?.disk) || SAN_DISKS[SAN_DISKS.length - 1]
+    const san = planSan(num(extras?.sanTB), sanDisk.tb)
+    // HBA cards only fit System X and RISC servers, one per server.
+    const sanWarning = !!san && san.hbaCards > servers.system.total + servers.risc.total
+
+    // ── Place switches and extras into racks ──
+    const devicesToPlace = []
+    const add = (field, count, u = 1) => { for (let i = 0; i < count; i++) devicesToPlace.push({ field, u }) }
+    add('coreSwitches', totalCores, CORE_SWITCH_U)
+    add('aggSwitches', totalAggs, AGG_SWITCH_U)
+    if (preset.noSwitch) add('torSwitches', totalTors, SWITCH_RESERVED_U)
+    add('routers', routers)
+    add('firewalls', firewalls)
+    if (san) {
+      add('sanSwitches', san.sanSwitches)
+      add('storageBoxes', san.boxes, 3)
     }
 
-    if (dedicatedNetworkRack || preset.noSwitch) {
-      const makeNetRack = () => ({
-        label: 'Network', servers: [], count7u: 0, count3u: 0,
-        totalServers: 0, usedU: 0, freeU: RACK_TOTAL_U,
-        torCount: 0, torU: 0, coreSwitches: 0, aggSwitches: 0, torSwitches: 0,
-      })
-      const netRacks = [makeNetRack()]
-      for (const sw of switchesToPlace) {
-        let nr = netRacks[netRacks.length - 1]
-        if (nr.freeU < sw.u) { netRacks.push(makeNetRack()); nr = netRacks[netRacks.length - 1] }
-        if (sw.kind === 'core') nr.coreSwitches++
-        else if (sw.kind === 'tor') nr.torSwitches++
-        else nr.aggSwitches++
-        nr.usedU += sw.u
-        nr.freeU -= sw.u
-      }
-      rackList.unshift(...netRacks)
-    } else {
-      let swIdx = 0
-      for (const rack of rackList) {
-        while (swIdx < switchesToPlace.length && rack.freeU >= switchesToPlace[swIdx].u) {
-          if (switchesToPlace[swIdx].kind === 'core') rack.coreSwitches++; else rack.aggSwitches++
-          rack.usedU += switchesToPlace[swIdx].u
-          rack.freeU -= switchesToPlace[swIdx].u
-          swIdx++
-        }
-        if (swIdx >= switchesToPlace.length) break
-      }
+    const place = (rack, dev) => {
+      rack[dev.field] = (rack[dev.field] || 0) + 1
+      rack.usedU += dev.u
+      rack.freeU -= dev.u
     }
+    const netRacks = []
+    const placeInNetRack = (dev) => {
+      let nr = netRacks[netRacks.length - 1]
+      if (!nr || nr.freeU < dev.u) {
+        nr = {
+          label: 'Network', servers: [], count7u: 0, count3u: 0,
+          totalServers: 0, usedU: 0, freeU: RACK_TOTAL_U,
+          torCount: 0, torU: 0, coreSwitches: 0, aggSwitches: 0, torSwitches: 0,
+        }
+        netRacks.push(nr)
+      }
+      place(nr, dev)
+    }
+    if (dedicatedNetworkRack || preset.noSwitch) {
+      devicesToPlace.forEach(placeInNetRack)
+    } else {
+      // Fill free space in the server racks first; whatever is left gets a network rack.
+      let idx = 0
+      for (const rack of rackList) {
+        while (idx < devicesToPlace.length && rack.freeU >= devicesToPlace[idx].u) place(rack, devicesToPlace[idx++])
+        if (idx >= devicesToPlace.length) break
+      }
+      devicesToPlace.slice(idx).forEach(placeInNetRack)
+    }
+    rackList.unshift(...netRacks)
     const totalRacks = rackList.length
 
     // ── Module Calculations ──
     const modules = { sfp_10g_smf: 0, sfp_25g_smf: 0, sfp_10g_eth: 0, qsfp_40g_mmf: 0 }
-    const aggToTorTotalLinks = totalTors * eff.aggToTor
-    modules.sfp_10g_eth += aggToTorTotalLinks
-    if (!skipCoreSwitch) {
+    // One RJ45 SFP per switch uplink: in the Aggregation switches, or in the gateway when it connects directly.
+    modules.sfp_10g_eth += totalTors * eff.aggToTor
+    if (!skipCoreSwitch && !directToTor) {
       const coreToAggTotalLinks = totalAggs * eff.coreToAgg
       modules.qsfp_40g_mmf += coreToAggTotalLinks * 2
     }
-    if (selectedGw) {
+    if (selectedGw && !directToTor) {
       if (skipCoreSwitch) {
         const gwUp = Math.min(eff_gwToAgg, selectedGw.maxUplinks)
         if (selectedGw.corePortType === 'sfp') {
@@ -257,10 +284,10 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       torToServer: { links: eff.torToServer, speed: 'Ethernet', throughput: 'Ethernet (fixed per link)', required: maxRackBandwidth },
       aggToTor: { links: eff.aggToTor, speed: 10, throughput: `${eff.aggToTor} x 10Gb = ${eff.aggToTor * 10}Gb`, required: maxRackBandwidth },
     }
-    if (!skipCoreSwitch) {
+    if (!skipCoreSwitch && !directToTor) {
       lagSummary.coreToAgg = { links: eff.coreToAgg, speed: QSFP_SPEED, throughput: `${eff.coreToAgg} x ${QSFP_SPEED}Gb = ${eff.coreToAgg * QSFP_SPEED}Gb`, required: totalBandwidth }
     }
-    if (selectedGw) {
+    if (selectedGw && !directToTor) {
       const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
       if (skipCoreSwitch) {
         lagSummary.gwToAgg = { links: eff_gwToAgg, speed: gwSpd, throughput: `${eff_gwToAgg} x ${gwSpd}Gb = ${eff_gwToAgg * gwSpd}Gb`, required: totalBandwidth }
@@ -279,11 +306,19 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       if (servers[t.key].count3u > 0) shoppingList.push({ item: `${t.label} 3U`, qty: servers[t.key].count3u, purchase: servers[t.key].count3u, unitPrice: SERVER_PRICES[t.key]['3u'] })
     }
     shoppingList.push({ item: 'Lanberg Rack Cabinet 19" 47U', qty: totalRacks, purchase: totalRacks, unitPrice: RACK_PRICE })
-    if (!skipCoreSwitch) {
+    if (!skipCoreSwitch && !directToTor) {
       shoppingList.push({ item: '32 x QSFP+', qty: totalCores, purchase: totalCores, unitPrice: SWITCH_PRICES.core })
     }
-    shoppingList.push({ item: '4 x QSFP+ 16 x SFP+/SFP28', qty: totalAggs, purchase: totalAggs, unitPrice: SWITCH_PRICES.agg })
+    if (!directToTor) shoppingList.push({ item: '4 x QSFP+ 16 x SFP+/SFP28', qty: totalAggs, purchase: totalAggs, unitPrice: SWITCH_PRICES.agg })
     shoppingList.push({ item: '16 x 10Gbps RJ45', qty: totalTors, purchase: totalTors, unitPrice: SWITCH_PRICES.tor })
+    if (routers > 0) shoppingList.push({ item: 'Router', qty: routers, purchase: routers, unitPrice: ROUTER_PRICE })
+    if (firewalls > 0) shoppingList.push({ item: 'Firewall', qty: firewalls, purchase: firewalls, unitPrice: FIREWALL_PRICE })
+    if (san) {
+      shoppingList.push({ item: 'Storage Box 3U', qty: san.boxes, purchase: san.boxes, unitPrice: SAN_PRICES.storageBox })
+      shoppingList.push({ item: `Storage Disk ${sanDisk.label}`, qty: san.disks, purchase: san.disks, unitPrice: sanDisk.price })
+      shoppingList.push({ item: 'Storage Switch 16 x Fiber', qty: san.sanSwitches, purchase: san.sanSwitches, unitPrice: SAN_PRICES.sanSwitch })
+      shoppingList.push({ item: 'Storage HBA Card', qty: san.hbaCards, purchase: san.hbaCards, unitPrice: SAN_PRICES.hba })
+    }
     for (const mod of SFP_MODULE_OPTIONS) {
       if (modules[mod.key] > 0) {
         const packs = Math.ceil(modules[mod.key] / MODULE_PACK_SIZE)
@@ -307,7 +342,7 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
         nodes: [{ id: 'gw_1', label: selectedGw.label }]
       })
     }
-    if (!skipCoreSwitch) {
+    if (!skipCoreSwitch && !directToTor) {
       topoCols.push({
         key: 'core', label: 'Core Switches', color: '#ef4444', bg: '#450a0a',
         nodes: Array.from({ length: totalCores }, (_, i) => ({
@@ -315,14 +350,16 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
         }))
       })
     }
-    topoCols.push({
+    if (!directToTor) topoCols.push({
       key: 'agg', label: 'Aggregation  Switches', color: '#f97316', bg: '#431407',
       nodes: Array.from({ length: totalAggs }, (_, i) => ({
         id: `agg_${i}`, label: `Agg ${i + 1}`, sub: `${AGG_SFP_PORTS} SFP + ${AGG_QSFP_PORTS} QSFP`
       }))
     })
     const torGroupNodes = []
-    if (redundancyEnabled && aggsPerPath > 0) {
+    if (directToTor) {
+      torGroupNodes.push({ id: 'tg_0', label: `${totalTors}\u00d7 Switches`, sub: `${TOR_PORTS} Ethernet ports each` })
+    } else if (redundancyEnabled && aggsPerPath > 0) {
       const torsPerPath = Math.ceil(totalTors / 2)
       let pathAssigned = 0
       for (let p = 0; p < aggsPerPath; p++) {
@@ -345,14 +382,16 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
     }
     topoCols.push({ key: 'tor', label: 'Top of Rack Switches', color: '#6b7280', bg: '#1f2937', nodes: torGroupNodes })
 
-    if (selectedGw) {
+    if (selectedGw && directToTor) {
+      topoEdges.push({ from: 'gw_1', to: 'tg_0', color: '#06b6d4' })
+    } else if (selectedGw) {
       if (skipCoreSwitch) {
         for (let ai = 0; ai < totalAggs; ai++) topoEdges.push({ from: 'gw_1', to: `agg_${ai}`, color: '#06b6d4' })
       } else {
         for (let ci = 0; ci < totalCores; ci++) topoEdges.push({ from: 'gw_1', to: `core_${ci}`, color: '#06b6d4' })
       }
     }
-    if (!skipCoreSwitch) {
+    if (!skipCoreSwitch && !directToTor) {
       if (redundancyEnabled && aggsPerPath > 0) {
         const coresPerPath = Math.ceil(totalCores / 2)
         for (let ai = 0; ai < aggsPerPath; ai++) {
@@ -366,11 +405,11 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       }
     }
     for (const tg of torGroupNodes) {
-      topoEdges.push({ from: `agg_${tg.aggA}`, to: tg.id, color: '#f97316' })
+      if (tg.aggA !== undefined) topoEdges.push({ from: `agg_${tg.aggA}`, to: tg.id, color: '#f97316' })
       if (tg.aggB !== undefined) topoEdges.push({ from: `agg_${tg.aggB}`, to: tg.id, color: '#f97316' })
     }
 
-    if (selectedGw) {
+    if (selectedGw && !directToTor) {
       const gwSpd = selectedGw.corePortType === 'sfp' ? getSfpSpeed(moduleTypes.gwToCore) : QSFP_SPEED
       if (skipCoreSwitch) {
         topoLagLabels.push({ label: `${eff_gwToAgg}\u00d7 ${gwSpd}Gb = ${eff_gwToAgg * gwSpd}Gb`, color: '#06b6d4' })
@@ -378,7 +417,7 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
         topoLagLabels.push({ label: `${eff.gwToCore}\u00d7 ${gwSpd}Gb = ${eff.gwToCore * gwSpd}Gb`, color: '#06b6d4' })
       }
     }
-    if (!skipCoreSwitch) {
+    if (!skipCoreSwitch && !directToTor) {
       topoLagLabels.push({ label: `${eff.coreToAgg}\u00d7 ${QSFP_SPEED}Gb = ${eff.coreToAgg * QSFP_SPEED}Gb`, color: '#ef4444' })
     }
     topoLagLabels.push({ label: `${eff.aggToTor}\u00d7 10Gb = ${eff.aggToTor * 10}Gb`, color: '#f97316' })
@@ -388,12 +427,14 @@ export default function useRackCalculator({ iopsInputs, gatewayType, redundancyE
       selectedGateway: selectedGw, totalGateways, gwMaxThroughput, gwInsufficient,
       effectiveUplinks: eff,
       rackList, totalRacks,
-      torsPerRack, totalTors, serversPerTor,
+      // rackList gained the network racks at the front; keep this list lined up with it
+      torsPerRack: [...netRacks.map(() => 0), ...torsPerRack], totalTors, serversPerTor,
+      directToTor: !!directToTor, routers, firewalls, san, sanDisk, sanWarning,
       totalAggs, torsPerAgg,
       totalCores,
       modules, lagSummary,
       shoppingList, totalCost,
       topoData: { columns: topoCols, edges: topoEdges, lagLabels: topoLagLabels },
     }
-  }, [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset])
+  }, [iopsInputs, gatewayType, redundancyEnabled, skipCoreSwitch, directToTor, mixedRacks, dedicatedNetworkRack, moduleTypes, rackPreset, extras])
 }
