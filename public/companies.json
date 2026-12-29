@@ -261,7 +261,7 @@
         "usable_ips": 61
       },
       "risc": {
-        "iops": 230000,
+        "iops": 120000,
         "usable_ips": 29
       },
       "mainframe": {
@@ -328,7 +328,7 @@
     "id": 14,
     "name": "Esistential Crisis Cloud",
     "switch": "4 + 16 Port",
-    "rep": 250,
+    "rep": 240,
     "image": "/customer-icons/Esistential Crisis Cloud.png",
     "requirements": {
       "system": {

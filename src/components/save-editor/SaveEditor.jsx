@@ -361,11 +361,17 @@ export default function SaveEditor() {
                   enabled={shopUnlocked}
                   onToggle={() => setShopUnlocked(!shopUnlocked)}
                 />
-                <ToggleButton
-                  label={`Walls ${wallsOpened ? 'Opened' : 'Closed'} (${parsed.wallsTotal})`}
-                  enabled={wallsOpened}
-                  onToggle={() => setWallsOpened(!wallsOpened)}
-                />
+                {parsed.wallsTotal > 0 ? (
+                  <ToggleButton
+                    label={`Walls ${wallsOpened ? 'Opened' : 'Closed'} (${parsed.wallsTotal})`}
+                    enabled={wallsOpened}
+                    onToggle={() => setWallsOpened(!wallsOpened)}
+                  />
+                ) : (
+                  <span className="self-center text-xs text-gray-500">
+                    Walls can't be edited in saves from game 1.2 or newer yet. Wall presets leave them as they are.
+                  </span>
+                )}
                 <ToggleButton
                   label={tutorialsComplete
                     ? 'Tutorials Complete'

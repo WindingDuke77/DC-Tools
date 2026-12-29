@@ -21,9 +21,16 @@ export const CORE_QSFP_PORTS = 32
 export const QSFP_SPEED = 40
 
 export const GATEWAY_TYPES = [
-  { key: 'small', label: '4 SFP Gateway', desc: 'For the starting customers', maxUplinks: 2, corePortType: 'sfp' },
-  { key: 'medium', label: '16 SFP + 4 QSFP Gateway', desc: 'For the mid to late game customers', maxUplinks: 4, corePortType: 'qsfp' },
-  { key: 'large', label: '32 QSFP Gateway', desc: 'For the late game customers', maxUplinks: 32, corePortType: 'qsfp' },
+  { key: 'small', label: '4 SFP Gateway', desc: 'For the starting customers', maxUplinks: 2, corePortType: 'sfp', sfpPorts: 4 },
+  { key: 'medium', label: '16 SFP + 4 QSFP Gateway', desc: 'For the mid to late game customers', maxUplinks: 4, corePortType: 'qsfp', sfpPorts: 16 },
+  { key: 'large', label: '32 QSFP Gateway', desc: 'For the late game customers', maxUplinks: 32, corePortType: 'qsfp', sfpPorts: 0 },
+]
+
+// What the gateway plugs into. 'tor' is the early-game setup: no Aggregation or Core layer.
+export const GATEWAY_TARGETS = [
+  { key: 'core', label: '32 × QSFP+', desc: 'Core switches, then Aggregation. For large builds.' },
+  { key: 'agg', label: '4 × QSFP+ 16 × SFP+', desc: 'Aggregation switches, no Core layer.' },
+  { key: 'tor', label: '16 × 10Gbps RJ45', desc: 'Straight into the server switches. Cheapest, for early customers.' },
 ]
 
 export const SFP_MODULE_OPTIONS = [
@@ -48,10 +55,25 @@ export const SWITCH_PRICES = {
   agg: 3500,  // 4 x QSFP+ 16 x SFP+/SFP28
 }
 export const RACK_PRICE = 1250
+export const ROUTER_PRICE = 12000
+export const FIREWALL_PRICE = 12000
+export const SAN_PRICES = { hba: 1500, sanSwitch: 12000, storageBox: 15000 }
+
+// Devices a rack can hold besides servers and its own switch space, drawn top to bottom.
+// Router and Firewall use the same chassis as the 4 x QSFP+ 16 x SFP+ switch, taken as 1U.
+export const RACK_DEVICES = [
+  { field: 'torSwitches', u: 1, label: 'Top of Rack Switch', color: '#6366f1' },
+  { field: 'coreSwitches', u: 1, label: 'Core Switch', color: '#ef4444' },
+  { field: 'aggSwitches', u: 1, label: 'Aggregation Switch', color: '#f97316' },
+  { field: 'routers', u: 1, label: 'Router', color: '#06b6d4' },
+  { field: 'firewalls', u: 1, label: 'Firewall', color: '#f43f5e' },
+  { field: 'sanSwitches', u: 1, label: 'Storage Switch', color: '#14b8a6' },
+  { field: 'storageBoxes', u: 3, label: 'Storage Box', color: '#84cc16' },
+]
 export const GATEWAY_PRICES = { small: 0, medium: 0, large: 0 }
 export const MODULE_PRICES = {
   sfp_pack: 250,  // 5x SFP+ Modules RJ45 10Gbps
-  qsfp_pack: 500, // 5x QSFP+ Module Fiber (estimated)
+  qsfp_pack: 1500, // 5x QSFP+ Module Fiber 40Gbps
 }
 
 // ═══════════════════════════════════════════════

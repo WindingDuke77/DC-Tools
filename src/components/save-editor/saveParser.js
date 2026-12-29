@@ -3,10 +3,31 @@
 //
 // Editable fields:
 //   PlayerData  { coins: float, xp: float, reputation: float }
-//   SaveData    { wallPrice: float, isWallOpened: int[306], saveComplete: bool }
+//   SaveData    { wallPrice: float, isWallOpened: int[], saveComplete: bool }
 //   shopItemUnlockStates: Dictionary<string, bool> (GUID keys)
+//
+// Every class record in the file lists its fields by name, so fields are found
+// by name. The game adds fields between versions (1.2 put openedWallUIDs in the
+// middle of SaveData), which breaks anything that counts bytes instead.
 
 const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+// BinaryFormatter record tags, member types and primitive types used below.
+const REC_SYSTEM_CLASS = 0x04 // SystemClassWithMembersAndTypes
+const REC_CLASS = 0x05        // ClassWithMembersAndTypes
+const REC_STRING = 0x06       // BinaryObjectString
+const REC_REF = 0x09          // MemberReference
+const REC_NULL = 0x0A         // ObjectNull
+const REC_NULLS_256 = 0x0D    // ObjectNullMultiple256
+const REC_NULLS = 0x0E        // ObjectNullMultiple
+const REC_PRIM_ARRAY = 0x0F   // ArraySinglePrimitive
+const TYPE_PRIMITIVE = 0
+const TYPE_SYSTEM_CLASS = 3
+const TYPE_CLASS = 4
+const TYPE_PRIM_ARRAY = 7
+const PRIM_INT32 = 8
+// Byte size of an inline primitive value, by PrimitiveTypeEnumeration.
+const PRIM_SIZE = { 1: 1, 2: 1, 6: 8, 7: 2, 8: 4, 9: 8, 10: 1, 11: 4, 12: 8, 13: 8, 14: 2, 15: 4, 16: 8 }
 
 function textView(buf) {
   const chars = []
@@ -26,31 +47,89 @@ function readVarInt(buf, offset) {
   return { value: val, bytesUsed: 5 }
 }
 
-function findPlayerDataFloatOffset(buf) {
-  const text = textView(buf)
-  let idx = text.indexOf('PlayerData')
-  if (idx < 0) return -1
-  idx = text.indexOf('PlayerData', idx + 1)
-  if (idx < 0) return -1
-  const marker = 'e089]]'
-  const eIdx = text.indexOf(marker, idx)
-  if (eIdx < 0) return -1
-  return eIdx + marker.length + 4 + 4 + 5
+function readString(buf, offset) {
+  const len = readVarInt(buf, offset)
+  const start = offset + len.bytesUsed
+  if (start + len.value > buf.length) throw new RangeError('string runs past end of file')
+  return {
+    value: new TextDecoder().decode(buf.subarray(start, start + len.value)),
+    bytesUsed: len.bytesUsed + len.value,
+  }
 }
 
-// activeObjectives is a List<int> on PlayerData containing the IDs of
-// in-progress tutorial steps. Setting _size to 0 marks the list as empty
-// without resizing the file — the game iterates only the first _size items
-// of the backing array, so the rest is ignored.
-//
-// The list reference is the 5 bytes immediately preceding the coins float in
-// PlayerData. It points to a SystemClassWithMembersAndTypes (0x04) record
-// whose members are [_items: int[], _size: int, _version: int].
-function findActiveObjectivesSize(buf, view, floatOffset) {
-  if (floatOffset < 5 || buf[floatOffset - 5] !== 0x09) return null
-  const listObjId = view.getInt32(floatOffset - 4, true)
+// Finds the class record named `className` and returns where each field's value sits:
+//   names:  every field name, in file order
+//   fields: name -> { offset, ref?, string? } for the fields that could be reached.
+// Reading stops at the first value stored as a nested record, so later fields are
+// absent from `fields`; callers treat an absent field as "not found".
+// `requiredField` rejects look-alike byte sequences that are not the real record.
+function readClassFields(buf, view, className, requiredField) {
+  const nameLen = className.length
+  for (let i = 0; i < buf.length - nameLen - 16; i++) {
+    if (buf[i] !== REC_CLASS || buf[i + 5] !== nameLen) continue
+    let match = true
+    for (let k = 0; k < nameLen; k++) {
+      if (buf[i + 6 + k] !== className.charCodeAt(k)) { match = false; break }
+    }
+    if (!match) continue
+    try {
+      let p = i + 6 + nameLen
+      const count = view.getInt32(p, true); p += 4
+      if (count < 1 || count > 256) continue
+      const names = []
+      for (let m = 0; m < count; m++) {
+        const s = readString(buf, p)
+        names.push(s.value); p += s.bytesUsed
+      }
+      if (!names.includes(requiredField)) continue
+      const types = buf.subarray(p, p + count); p += count
+      const prims = []
+      for (let m = 0; m < count; m++) {
+        const t = types[m]
+        if (t === TYPE_PRIMITIVE || t === TYPE_PRIM_ARRAY) { prims.push(buf[p]); p += 1; continue }
+        prims.push(0)
+        if (t === TYPE_SYSTEM_CLASS) p += readString(buf, p).bytesUsed
+        else if (t === TYPE_CLASS) p += readString(buf, p).bytesUsed + 4
+      }
+      p += 4 // library id
+
+      const fields = {}
+      let nulls = 0
+      for (let m = 0; m < count; m++) {
+        const name = names[m]
+        if (nulls > 0) { nulls--; fields[name] = { offset: -1, ref: null }; continue }
+        if (types[m] === TYPE_PRIMITIVE) {
+          const size = PRIM_SIZE[prims[m]]
+          if (!size) break
+          fields[name] = { offset: p }; p += size
+          continue
+        }
+        const tag = buf[p]
+        if (tag === REC_REF) { fields[name] = { offset: p, ref: view.getInt32(p + 1, true) }; p += 5 }
+        else if (tag === REC_NULL) { fields[name] = { offset: p, ref: null }; p += 1 }
+        else if (tag === REC_NULLS_256) { nulls = buf[p + 1] - 1; fields[name] = { offset: p, ref: null }; p += 2 }
+        else if (tag === REC_NULLS) { nulls = view.getInt32(p + 1, true) - 1; fields[name] = { offset: p, ref: null }; p += 5 }
+        else if (tag === REC_STRING) {
+          const s = readString(buf, p + 5)
+          fields[name] = { offset: p, string: s.value }; p += 5 + s.bytesUsed
+        }
+        else break
+      }
+      if (p > buf.length) continue
+      return { names, fields }
+    } catch {
+      continue // ran off the end: not a real record
+    }
+  }
+  return null
+}
+
+// A List<int> is a record with members [_items: int[], _size: int, _version: int].
+// Setting _size to 0 empties the list without resizing the file: the game only
+// reads the first _size items of the backing array.
+function findListSize(buf, view, listObjId) {
   for (let i = 0; i < buf.length - 100; i++) {
-    if (buf[i] !== 0x04) continue
+    if (buf[i] !== REC_SYSTEM_CLASS) continue
     if (view.getInt32(i + 1, true) !== listObjId) continue
     let p = i + 5
     const nameLen = readVarInt(buf, p)
@@ -90,85 +169,27 @@ function findShopUnlockEntries(buf) {
   return entries
 }
 
-// Find the isWallOpened int[] array. It's serialized as a PrimitiveArray
-// record (type 0x0F) of Int32 (primType 0x08). The game stores walls as a
-// bool array of fixed grid size — every value is 0 or 1.
-// Format: 0F [4-byte objId] [4-byte length] [1-byte primType=0x08] [data: length*4 bytes]
-//
-// Strategy: scan for the first Int32 PrimitiveArray with length >= 100 where
-// every element is 0 or 1. This avoids relying on file-offset heuristics that
-// shift when the save name changes length.
-function findWallArray(buf, view) {
-  for (let i = 0; i < buf.length - 14; i++) {
-    if (buf[i] !== 0x0F) continue
-    const arrLen = view.getInt32(i + 5, true)
-    const primType = buf[i + 9]
-    if (primType !== 0x08) continue
-    if (arrLen < 100 || arrLen > 10000) continue
-    const dataStart = i + 10
-    if (dataStart + arrLen * 4 > buf.length) continue
-    let allBool = true
-    for (let j = 0; j < arrLen; j++) {
-      const v = view.getInt32(dataStart + j * 4, true)
-      if (v !== 0 && v !== 1) { allBool = false; break }
-    }
-    if (allBool) {
-      const objId = view.getInt32(i + 1, true)
-      return { offset: dataStart, length: arrLen, objId }
-    }
+// The int[] record with this object id:
+// 0F [4-byte objId] [4-byte length] [1-byte primType=0x08] [length * 4 bytes]
+function findInt32Array(buf, view, objId) {
+  for (let i = 0; i < buf.length - 10; i++) {
+    if (buf[i] !== REC_PRIM_ARRAY || buf[i + 9] !== PRIM_INT32) continue
+    if (view.getInt32(i + 1, true) !== objId) continue
+    const length = view.getInt32(i + 5, true)
+    if (length < 0 || i + 10 + length * 4 > buf.length) continue
+    return { offset: i + 10, length, objId }
   }
   return null
 }
 
-// Find wallPrice and saveComplete offsets by anchoring on the isWallOpened
-// reference (`09 + wallObjId LE`) inside the SaveData record. Layout from
-// the wall ref:
-//   [0]  09 + 4 byte objId   isWallOpened ref            (5)
-//   [5]  09 + 4 byte objId   interactObjectData ref      (5)
-//   [10] 4 byte int          lastUsedRackPositionGlobalUID
-//   [14] 4 byte float        wallPrice
-//   [18] 09 + 4 byte objId   shopItemUnlockStates ref    (5)
-//   [23] 1 byte bool         isIPHintHidden
-//   [24] 1 byte bool         saveComplete
-function findSaveDataFields(buf, view, wallArray) {
-  if (!wallArray) return null
-  const id = wallArray.objId
-  const b1 = id & 0xff, b2 = (id >> 8) & 0xff, b3 = (id >> 16) & 0xff, b4 = (id >> 24) & 0xff
-  let refPos = -1
-  for (let i = 0; i < wallArray.offset - 5; i++) {
-    if (buf[i] === 0x09 && buf[i + 1] === b1 && buf[i + 2] === b2 && buf[i + 3] === b3 && buf[i + 4] === b4) {
-      // Sanity: next 5 bytes should be another reference (interactObjectData)
-      if (buf[i + 5] === 0x09) {
-        refPos = i
-        break
-      }
-    }
-  }
-  if (refPos < 0) return null
-  const wallPriceOffset = refPos + 14
-  const saveCompleteOffset = refPos + 24
-  if (saveCompleteOffset >= buf.length) return null
-  return {
-    wallPriceOffset,
-    saveCompleteOffset,
-    wallPrice: view.getFloat32(wallPriceOffset, true),
-    saveComplete: buf[saveCompleteOffset] === 1,
-  }
-}
-
-function findSaveName(buf, floatOffset) {
-  const text = textView(buf)
-  const searchStart = Math.max(0, floatOffset - 0x200)
-  for (let i = searchStart; i < floatOffset; i++) {
-    if (buf[i] === 0x06 && i + 6 < buf.length) {
-      const strLen = buf[i + 5]
-      if (strLen > 0 && strLen < 64 && i + 6 + strLen <= buf.length) {
-        const candidate = text.substring(i + 6, i + 6 + strLen)
-        if (/^[a-zA-Z0-9_ -]+$/.test(candidate) && candidate.length >= 2) {
-          return candidate
-        }
-      }
-    }
+function readSaveName(buf, view, field) {
+  if (!field) return ''
+  if (field.string != null) return field.string
+  if (field.ref == null) return ''
+  // Stored once elsewhere and referenced here: find that string record.
+  for (let i = 0; i < buf.length - 6; i++) {
+    if (buf[i] !== REC_STRING || view.getInt32(i + 1, true) !== field.ref) continue
+    try { return readString(buf, i + 5).value } catch { return '' }
   }
   return ''
 }
@@ -177,18 +198,21 @@ export function parseSave(arrayBuffer) {
   const buf = new Uint8Array(arrayBuffer)
   const view = new DataView(arrayBuffer)
 
-  const floatOffset = findPlayerDataFloatOffset(buf)
-  if (floatOffset < 0) throw new Error('Could not find PlayerData in save file')
+  const player = readClassFields(buf, view, 'PlayerData', 'coins')?.fields
+  if (!player?.coins || !player.xp || !player.reputation) {
+    throw new Error('Could not find PlayerData in save file')
+  }
+  const playerOffsets = { coins: player.coins.offset, xp: player.xp.offset, reputation: player.reputation.offset }
 
-  const coins = view.getFloat32(floatOffset, true)
-  const xp = view.getFloat32(floatOffset + 4, true)
-  const reputation = view.getFloat32(floatOffset + 8, true)
+  const saveRecord = readClassFields(buf, view, 'SaveData', 'playerData')
+  const save = saveRecord?.fields ?? {}
 
-  const shopItems = findShopUnlockEntries(buf)
-  const saveName = findSaveName(buf, floatOffset)
-
-  // Wall data
-  const wallArray = findWallArray(buf, view)
+  // From game 1.2 walls live in openedWallUIDs and the old array is no longer
+  // what the game reads, so wall edits are switched off for those saves.
+  const wallsSupported = !!saveRecord && !saveRecord.names.includes('openedWallUIDs')
+  const wallArray = wallsSupported && save.isWallOpened?.ref != null
+    ? findInt32Array(buf, view, save.isWallOpened.ref)
+    : null
   let wallsOpened = 0, wallsTotal = 0
   if (wallArray) {
     wallsTotal = wallArray.length
@@ -197,24 +221,33 @@ export function parseSave(arrayBuffer) {
     }
   }
 
-  // SaveData fields
-  const saveFields = findSaveDataFields(buf, view, wallArray)
+  const saveFields = save.wallPrice && save.saveComplete
+    ? {
+        wallPriceOffset: save.wallPrice.offset,
+        saveCompleteOffset: save.saveComplete.offset,
+        wallPrice: view.getFloat32(save.wallPrice.offset, true),
+        saveComplete: buf[save.saveComplete.offset] === 1,
+      }
+    : null
 
-  // Active tutorial objectives
-  const objectives = findActiveObjectivesSize(buf, view, floatOffset)
+  // Active tutorial objectives: a List<int> of in-progress step IDs.
+  const objectives = player.activeObjectives?.ref != null
+    ? findListSize(buf, view, player.activeObjectives.ref)
+    : null
 
   return {
-    coins,
-    xp,
-    reputation,
-    shopItems,
-    saveName,
+    coins: view.getFloat32(playerOffsets.coins, true),
+    xp: view.getFloat32(playerOffsets.xp, true),
+    reputation: view.getFloat32(playerOffsets.reputation, true),
+    shopItems: findShopUnlockEntries(buf),
+    saveName: readSaveName(buf, view, save.nameOfSave),
     wallsOpened,
     wallsTotal,
+    wallsSupported,
     wallPrice: saveFields?.wallPrice ?? 0,
     saveComplete: saveFields?.saveComplete ?? false,
     activeObjectives: objectives?.size ?? 0,
-    _floatOffset: floatOffset,
+    _player: playerOffsets,
     _wallArray: wallArray,
     _saveFields: saveFields,
     _objectives: objectives,
@@ -225,11 +258,11 @@ export function parseSave(arrayBuffer) {
 export function modifySave(parsed, changes) {
   const buf = new Uint8Array(parsed._raw.slice(0))
   const view = new DataView(buf.buffer)
-  const offset = parsed._floatOffset
+  const player = parsed._player
 
-  if (changes.coins != null) view.setFloat32(offset, changes.coins, true)
-  if (changes.xp != null) view.setFloat32(offset + 4, changes.xp, true)
-  if (changes.reputation != null) view.setFloat32(offset + 8, changes.reputation, true)
+  if (changes.coins != null) view.setFloat32(player.coins, changes.coins, true)
+  if (changes.xp != null) view.setFloat32(player.xp, changes.xp, true)
+  if (changes.reputation != null) view.setFloat32(player.reputation, changes.reputation, true)
 
   // Shop unlocks
   if (changes.unlockAll || changes.lockAll) {
@@ -238,14 +271,12 @@ export function modifySave(parsed, changes) {
     for (const entry of entries) buf[entry.boolOffset] = val
   }
 
-  // Walls
-  if (changes.openAllWalls || changes.closeAllWalls) {
-    const wallArray = findWallArray(buf, view)
-    if (wallArray) {
-      const val = changes.openAllWalls ? 1 : 0
-      for (let i = 0; i < wallArray.length; i++) {
-        view.setInt32(wallArray.offset + i * 4, val, true)
-      }
+  // Walls (same offsets as the original: edits never change the file length)
+  if ((changes.openAllWalls || changes.closeAllWalls) && parsed._wallArray) {
+    const wallArray = parsed._wallArray
+    const val = changes.openAllWalls ? 1 : 0
+    for (let i = 0; i < wallArray.length; i++) {
+      view.setInt32(wallArray.offset + i * 4, val, true)
     }
   }
 

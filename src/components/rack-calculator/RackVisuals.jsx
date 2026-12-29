@@ -1,4 +1,4 @@
-import { RACK_TOTAL_U, SWITCH_RESERVED_U, CORE_SWITCH_U, AGG_SWITCH_U, SERVER_TYPES } from './constants'
+import { RACK_TOTAL_U, SWITCH_RESERVED_U, SERVER_TYPES, RACK_DEVICES } from './constants'
 
 const SLOT_COLORS = { switch: '#6366f1', core: '#ef4444', agg: '#f97316', empty: '#111827' }
 
@@ -6,9 +6,9 @@ export function MiniRack({ rack, index, isSelected, onClick }) {
   const uH = 5, w = 52, h = RACK_TOTAL_U * uH
   const slots = []
   if (rack.torCount > 0) slots.push({ u: rack.torU || SWITCH_RESERVED_U, color: SLOT_COLORS.switch })
-  for (let i = 0; i < (rack.torSwitches || 0); i++) slots.push({ u: SWITCH_RESERVED_U, color: SLOT_COLORS.switch })
-  for (let i = 0; i < (rack.coreSwitches || 0); i++) slots.push({ u: CORE_SWITCH_U, color: SLOT_COLORS.core })
-  for (let i = 0; i < (rack.aggSwitches || 0); i++) slots.push({ u: AGG_SWITCH_U, color: SLOT_COLORS.agg })
+  for (const dev of RACK_DEVICES) {
+    for (let i = 0; i < (rack[dev.field] || 0); i++) slots.push({ u: dev.u, color: dev.color })
+  }
   for (const sv of rack.servers) {
     const st = SERVER_TYPES.find(t => t.key === sv.type)
     slots.push({ u: sv.size, color: st?.color ?? '#6b7280' })
@@ -45,17 +45,11 @@ export function RackDetail({ rack, tors, index }) {
     rows.push({ from: u, to: u + torU - 1, label: `Top of Rack Switch Space (${tors}\u00d7 Top of Rack)`, color: SLOT_COLORS.switch })
     u += torU
   }
-  for (let i = 0; i < (rack.torSwitches || 0); i++) {
-    rows.push({ from: u, to: u + SWITCH_RESERVED_U - 1, label: 'Top of Rack Switch', color: SLOT_COLORS.switch })
-    u += SWITCH_RESERVED_U
-  }
-  for (let i = 0; i < (rack.coreSwitches || 0); i++) {
-    rows.push({ from: u, to: u + CORE_SWITCH_U - 1, label: 'Core Switch', color: SLOT_COLORS.core })
-    u += CORE_SWITCH_U
-  }
-  for (let i = 0; i < (rack.aggSwitches || 0); i++) {
-    rows.push({ from: u, to: u + AGG_SWITCH_U - 1, label: 'Aggregation Switch', color: SLOT_COLORS.agg })
-    u += AGG_SWITCH_U
+  for (const dev of RACK_DEVICES) {
+    for (let i = 0; i < (rack[dev.field] || 0); i++) {
+      rows.push({ from: u, to: u + dev.u - 1, label: dev.label, color: dev.color })
+      u += dev.u
+    }
   }
   for (const sv of rack.servers) {
     const st = SERVER_TYPES.find(t => t.key === sv.type)
