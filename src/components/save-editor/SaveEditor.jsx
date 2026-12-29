@@ -1,396 +1,260 @@
-import { useState, useCallback, useRef } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import Navbar from '../layout/Navbar'
 import Footer from '../layout/Footer'
-import { parseSave, modifySave, formatNumber, PRESETS } from './saveParser'
+import game from '../../data/game.json'
+import { SERVER_LABELS } from '../rack-calculator/engine/plan.js'
+import { FOCUS, INPUT, LABEL, PANEL, PRIMARY, QUIET } from '../rack-calculator/ui.js'
+import { describe, openSave } from './saveModel.js'
+import { NO_EDITS, applyEdits } from './applyEdits.js'
 
-const SAVE_DIR_WINDOWS = String.raw`%APPDATA%\..\LocalLow\Waseku\Data Center\saves`
-const SAVE_DIR_LINUX = '~/.config/unity3d/Waseku/Data Center/saves'
+const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-GB', { maximumFractionDigits: 2 }) : String(n))
 
-function NumberInput({ label, value, onChange, icon }) {
+// What the shop calls each unlock key. Servers and switches have no stored name, so theirs come from the planner's data.
+const UNLOCK_NAMES = (() => {
+  const names = new Map(game.shopUnlocks.map((u) => [u.guid, u.name]))
+  const byKey = new Map(game.shopUnlocks.map((u) => [u.key, u.guid]))
+  for (const [type, sizes] of Object.entries(game.servers)) for (const [size, item] of Object.entries(sizes)) names.set(byKey.get(item.key), `${SERVER_LABELS[type]} server ${size.toUpperCase()}`)
+  for (const item of Object.values(game.switches)) names.set(byKey.get(item.key), item.name)
+  names.set('designer-room-unlock', 'Designer room')
+  return names
+})()
+
+const PRESETS = [
+  { label: 'Starter boost', hint: '30,000 coins, every item unlocked', edits: { coins: '30000', unlockAll: 'unlock' } },
+  { label: 'Rich start', hint: '1,000,000 coins, 100,000 XP, 10,000 reputation, every item unlocked', edits: { coins: '1000000', xp: '100000', reputation: '10000', unlockAll: 'unlock' } },
+  { label: 'Everything open', hint: 'Every item unlocked and every wall open', edits: { unlockAll: 'unlock', walls: 'open' } },
+  { label: 'Fix my data centre', hint: 'Repair broken devices, switch racked devices on, reset downtime timers', edits: { repairAll: true, powerOnAll: true, resetTimers: true } },
+]
+
+function download(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+function Section({ title, hint, children }) {
   return (
-    <div>
-      <label className="block text-sm text-gray-400 mb-1">{icon} {label}</label>
-      <input
-        type="number"
-        value={value}
-        onChange={e => onChange(Number(e.target.value))}
-        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 tabular-nums"
-      />
+    <section className={`${PANEL} p-4`}>
+      <h2 className={LABEL}>{title}</h2>
+      {hint && <p className="text-sm text-gray-400 mt-1">{hint}</p>}
+      <div className="mt-3">{children}</div>
+    </section>
+  )
+}
+
+function Tick({ label, checked, onChange, disabled }) {
+  return (
+    <label className={`flex items-start gap-2.5 py-1 text-sm ${disabled ? 'text-gray-500' : 'text-gray-200 cursor-pointer'}`}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className={`mt-0.5 w-4 h-4 rounded accent-indigo-500 shrink-0 ${FOCUS}`} />
+      <span>{label}</span>
+    </label>
+  )
+}
+
+function Choice({ name, value, onChange, options }) {
+  return (
+    <div role="radiogroup" className="flex flex-wrap gap-x-5 gap-y-1">
+      {options.map(([key, label]) => (
+        <label key={key} className="flex items-center gap-2 py-1 text-sm text-gray-200 cursor-pointer">
+          <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} className={`w-4 h-4 accent-indigo-500 ${FOCUS}`} />
+          {label}
+        </label>
+      ))}
     </div>
   )
 }
 
-function ToggleButton({ label, enabled, onToggle }) {
+function NumberField({ label, current, value, onChange }) {
   return (
-    <button
-      onClick={onToggle}
-      className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors text-sm ${
-        enabled
-          ? 'bg-green-900/30 border-green-700 text-green-400'
-          : 'bg-gray-800 border-gray-700 text-gray-400 hover:border-gray-600'
-      }`}
-    >
-      <span className={`inline-block w-3 h-3 rounded-full ${enabled ? 'bg-green-400' : 'bg-gray-600'}`} />
+    <label className="block text-sm text-gray-200">
       {label}
-    </button>
+      <input type="text" inputMode="decimal" value={value} placeholder={`Now ${fmt(current)}`}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 12))}
+        className={`${INPUT} w-full mt-1 tabular-nums`} />
+    </label>
+  )
+}
+
+function Editor({ file, onClose }) {
+  const [edits, setEdits] = useState(NO_EDITS)
+  const set = (changes) => setEdits((e) => ({ ...e, ...changes }))
+  const info = file.info
+  const deferred = useDeferredValue(edits)
+  const outcome = useMemo(() => {
+    try { return applyEdits(file.bytes, deferred, game.wallUids) } catch (e) { return { error: e.message } }
+  }, [file, deferred])
+
+  const base = file.name.replace(/\.save$/i, '')
+  const unlockState = (u) => edits.unlocks[u.key] ?? (edits.unlockAll === 'unlock' ? true : edits.unlockAll === 'lock' ? false : u.unlocked)
+  const broken = info.devices.reduce((n, d) => n + (d.broken ?? 0), 0)
+  const off = info.devices.reduce((n, d) => n + (d.off ?? 0), 0)
+  const openRequests = (info.serviceRequests ?? []).filter((r) => !r.resolved).length
+  const changes = outcome.changes ?? []
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start">
+      <div className="space-y-4 min-w-0">
+        <section className={`${PANEL} p-4 flex flex-wrap items-center justify-between gap-3`}>
+          <div className="min-w-0">
+            <p className="text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{file.name}</p>
+            <p className="text-sm text-gray-400 tabular-nums">
+              {info.saveName ? `"${info.saveName}", ` : 'No name stored (an autosave), '}save version {info.version}, {(file.bytes.length / 1024).toFixed(0)} KB
+            </p>
+            {!info.knownVersion && <p className="text-sm text-amber-300 mt-1">Warning: this save version is newer than the editor was tested with. Keep the backup.</p>}
+          </div>
+          <button onClick={onClose} className={QUIET}>Open another save</button>
+        </section>
+
+        <Section title="Quick edits" hint="Each fills in the form below; nothing is written until you download.">
+          <div className="flex flex-wrap gap-2">
+            {PRESETS.map((p) => <button key={p.label} title={p.hint} onClick={() => set(p.edits)} className={QUIET}>{p.label}</button>)}
+            <button onClick={() => setEdits(NO_EDITS)} className={QUIET}>Reset form</button>
+          </div>
+        </Section>
+
+        <Section title="Player">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <NumberField label="Coins" current={info.coins} value={edits.coins} onChange={(v) => set({ coins: v })} />
+            <NumberField label="XP" current={info.xp} value={edits.xp} onChange={(v) => set({ xp: v })} />
+            <NumberField label="Reputation" current={info.reputation} value={edits.reputation} onChange={(v) => set({ reputation: v })} />
+            <NumberField label="Price of the next wall" current={info.wallPrice} value={edits.wallPrice} onChange={(v) => set({ wallPrice: v })} />
+          </div>
+          <label className="block text-sm text-gray-200 mt-3">
+            Save name
+            <input value={edits.saveName} onChange={(e) => set({ saveName: e.target.value.slice(0, 60) })} placeholder={info.saveName ? `Now ${info.saveName}` : 'None stored'} className={`${INPUT} w-full mt-1`} />
+          </label>
+        </Section>
+
+        <Section title="Shop" hint={`${info.unlocks.filter((u) => u.unlocked).length} of ${info.unlocks.length} items unlocked in this save.`}>
+          <Choice name="unlockAll" value={edits.unlockAll} onChange={(v) => set({ unlockAll: v, unlocks: {} })}
+            options={[['keep', 'Leave as they are'], ['unlock', 'Unlock everything'], ['lock', 'Lock everything']]} />
+          <div className="grid sm:grid-cols-2 gap-x-6 mt-2">
+            {info.unlocks.map((u) => (
+              <Tick key={u.key} label={UNLOCK_NAMES.get(u.key) ?? u.key} checked={unlockState(u)}
+                onChange={(v) => set({ unlocks: { ...edits.unlocks, [u.key]: v } })} />
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Walls" hint={`${info.walls.open} of ${info.walls.total} walls open in this save.`}>
+          <Choice name="walls" value={edits.walls} onChange={(v) => set({ walls: v })}
+            options={[['keep', 'Leave as they are'], ['open', 'Open every wall'], ['close', 'Close every wall']]} />
+        </Section>
+
+        <Section title="Staff and command centre">
+          <p className="text-sm text-gray-300 mb-1">Technician slots hired</p>
+          <div className="flex flex-wrap gap-x-5">
+            {info.technicians.map((hired, slot) => (
+              <Tick key={slot} label={`Slot ${slot + 1}`} checked={edits.technicians[slot] ?? hired} onChange={(v) => set({ technicians: { ...edits.technicians, [slot]: v } })} />
+            ))}
+          </div>
+          {info.commandCentre ? (
+            <div className="grid sm:grid-cols-2 gap-3 mt-3">
+              <label className="block text-sm text-gray-200">
+                Command centre level
+                <select value={edits.commandLevel} onChange={(e) => set({ commandLevel: e.target.value })} className={`${INPUT} w-full mt-1`}>
+                  <option value="">Now {info.commandCentre.level}</option>
+                  {[0, 1, 2, 3].map((level) => <option key={level} value={level}>{level}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm text-gray-200">
+                Clear warnings automatically
+                <select value={edits.autoClearWarnings} onChange={(e) => set({ autoClearWarnings: e.target.value })} className={`${INPUT} w-full mt-1`}>
+                  <option value="keep">Now {info.commandCentre.autoClearWarnings ? 'on' : 'off'}</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+            </div>
+          ) : <p className="text-sm text-gray-400 mt-3">This save is from before the command centre existed.</p>}
+        </Section>
+
+        <Section title="Devices and customers">
+          <Tick label={`Repair every broken device (${broken} broken) and empty the repair queue`} checked={edits.repairAll} onChange={(v) => set({ repairAll: v })} disabled={!broken && !info.repairJobs} />
+          <Tick label={`Switch on every racked, working device (${off} off)`} checked={edits.powerOnAll} onChange={(v) => set({ powerOnAll: v })} disabled={!off} />
+          <Tick label={`Reset the downtime timers of all ${info.customers.length} customers`} checked={edits.resetTimers} onChange={(v) => set({ resetTimers: v })} disabled={!info.customers.length} />
+          <Tick label={`Mark service requests as resolved (${openRequests} open). No reward is paid.`} checked={edits.resolveRequests} onChange={(v) => set({ resolveRequests: v })} disabled={!openRequests} />
+          <Tick label={`Clear tutorial objectives (${info.objectives.tutorial.length} active). Customer objectives stay.`} checked={edits.clearTutorials} onChange={(v) => set({ clearTutorials: v })} disabled={!info.objectives.tutorial.length} />
+        </Section>
+      </div>
+
+      <aside className={`${PANEL} p-4 lg:sticky lg:top-20`}>
+        <h2 className={LABEL}>What will change</h2>
+        {outcome.error ? (
+          <p className="text-sm text-red-300 mt-3">This edit cannot be made: {outcome.error}.</p>
+        ) : changes.length === 0 ? (
+          <p className="text-sm text-gray-400 mt-3">Nothing yet. The edited save is checked by reading it back, and every value that differs from your file is listed here.</p>
+        ) : (
+          <>
+            <ul className="mt-3 space-y-1">
+              {outcome.notes.map((note) => <li key={note} className="text-sm text-gray-200">{note}.</li>)}
+            </ul>
+            <p className="text-xs text-gray-400 mt-3 tabular-nums">{changes.length.toLocaleString('en-GB')} stored value{changes.length === 1 ? '' : 's'} differ from the original:</p>
+            <ul className="mt-1 max-h-64 overflow-y-auto text-xs text-gray-400 space-y-0.5 [font-variant-numeric:slashed-zero_tabular-nums]">
+              {changes.slice(0, 40).map((c) => <li key={c.path} className="[overflow-wrap:anywhere]"><span className="text-gray-300">{c.path}</span>: {fmt(c.from ?? 'none')} to {fmt(c.to ?? 'none')}</li>)}
+              {changes.length > 40 && <li>and {(changes.length - 40).toLocaleString('en-GB')} more</li>}
+            </ul>
+          </>
+        )}
+        <div className="flex flex-col gap-2 mt-4">
+          <button disabled={Boolean(outcome.error) || changes.length === 0} onClick={() => download(outcome.bytes, `${base}_edited.save`)} className={`${PRIMARY} disabled:opacity-40`}>Download edited save</button>
+          <button onClick={() => download(file.bytes, `${base}_backup.save`)} className={QUIET}>Download original as backup</button>
+        </div>
+        <p className="text-xs text-gray-400 mt-3">
+          Put the edited file in the game's saves folder under a new name. Everything happens in your browser; the file is never uploaded.
+        </p>
+      </aside>
+    </div>
   )
 }
 
 export default function SaveEditor() {
-  const [parsed, setParsed] = useState(null)
-  const [coins, setCoins] = useState(0)
-  const [xp, setXp] = useState(0)
-  const [reputation, setReputation] = useState(0)
-  const [wallPrice, setWallPrice] = useState(0)
-  const [shopUnlocked, setShopUnlocked] = useState(true)
-  const [wallsOpened, setWallsOpened] = useState(false)
-  const [tutorialsComplete, setTutorialsComplete] = useState(false)
+  const [file, setFile] = useState(null)
   const [error, setError] = useState(null)
-  const [fileName, setFileName] = useState('')
-  const [isDragging, setIsDragging] = useState(false)
-  const [copied, setCopied] = useState(null)
-  const [showExample, setShowExample] = useState(false)
-  const fileRef = useRef(null)
+  const [dragging, setDragging] = useState(false)
+  const picker = useRef(null)
 
-  // Track original values so we know what changed
-  const [origValues, setOrigValues] = useState(null)
-
-  const loadFile = useCallback(async (file) => {
+  const open = (name, buffer) => {
     try {
+      const bytes = new Uint8Array(buffer)
+      setFile({ name, bytes, info: describe(openSave(bytes)) })
       setError(null)
-      const arrayBuffer = await file.arrayBuffer()
-      const result = parseSave(arrayBuffer)
-      setParsed(result)
-      setCoins(Math.round(result.coins))
-      setXp(Math.round(result.xp))
-      setReputation(Math.round(result.reputation))
-      setWallPrice(Math.round(result.wallPrice))
-      setShopUnlocked(result.shopItems.length > 0 && result.shopItems.every(s => s.unlocked))
-      setWallsOpened(result.wallsTotal > 0 && result.wallsOpened === result.wallsTotal)
-      setTutorialsComplete(result.activeObjectives === 0)
-      setFileName(file.name)
-      setOrigValues({
-        coins: Math.round(result.coins),
-        xp: Math.round(result.xp),
-        reputation: Math.round(result.reputation),
-        wallPrice: Math.round(result.wallPrice),
-        shopUnlocked: result.shopItems.length > 0 && result.shopItems.every(s => s.unlocked),
-        wallsOpened: result.wallsTotal > 0 && result.wallsOpened === result.wallsTotal,
-        tutorialsComplete: result.activeObjectives === 0,
-      })
-    } catch (e) {
-      setError('Failed to parse save file: ' + e.message)
-      setParsed(null)
-    }
-  }, [])
-
-  const handleFileSelect = useCallback((e) => {
-    const file = e.target.files[0]
-    if (file && file.name.endsWith('.save')) loadFile(file)
-    else setError('Please select a .save file')
-  }, [loadFile])
-
-  const handleDrop = useCallback((e) => {
-    e.preventDefault()
-    setIsDragging(false)
-    const files = Array.from(e.dataTransfer.files)
-    const saveFile = files.find(f => f.name.endsWith('.save'))
-    if (saveFile) loadFile(saveFile)
-    else setError('Please drop a .save file')
-  }, [loadFile])
-
-  const handleDragOver = useCallback((e) => {
-    e.preventDefault()
-    setIsDragging(true)
-  }, [])
-
-  const handleDragLeave = useCallback(() => setIsDragging(false), [])
-
-  const copyPath = useCallback((path) => {
-    navigator.clipboard.writeText(path)
-    setCopied(path)
-    setTimeout(() => setCopied(null), 1500)
-  }, [])
-
-  const applyPreset = useCallback((key) => {
-    const preset = PRESETS[key]
-    if (preset.coins != null) setCoins(preset.coins)
-    if (preset.xp != null) setXp(preset.xp)
-    if (preset.reputation != null) setReputation(preset.reputation)
-    if (preset.unlockAll) setShopUnlocked(true)
-    if (preset.lockAll) setShopUnlocked(false)
-    if (preset.openAllWalls) setWallsOpened(true)
-    if (preset.closeAllWalls) setWallsOpened(false)
-    if (preset.completeTutorials) setTutorialsComplete(true)
-  }, [])
-
-  const loadBaseSave = useCallback(async () => {
-    try {
-      setError(null)
-      const resp = await fetch(`${import.meta.env.BASE_URL}base.save`)
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-      const ab = await resp.arrayBuffer()
-      const file = new File([ab], 'base.save', { type: 'application/octet-stream' })
-      loadFile(file)
-    } catch (e) {
-      setError('Failed to load base save: ' + e.message)
-    }
-  }, [loadFile])
-
-  const downloadModified = useCallback(() => {
-    if (!parsed) return
-    const changes = { coins, xp, reputation, wallPrice }
-
-    // Shop items
-    if (shopUnlocked !== origValues.shopUnlocked) {
-      if (shopUnlocked) changes.unlockAll = true
-      else changes.lockAll = true
-    }
-
-    // Walls
-    if (wallsOpened !== origValues.wallsOpened) {
-      if (wallsOpened) changes.openAllWalls = true
-      else changes.closeAllWalls = true
-    }
-
-    // Tutorial objectives — only support clearing them, not re-adding
-    if (tutorialsComplete && !origValues.tutorialsComplete) {
-      changes.completeTutorials = true
-    }
-
-    const modified = modifySave(parsed, changes)
-    const blob = new Blob([modified], { type: 'application/octet-stream' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName ? fileName.replace(/\.save$/, '_modified.save') : 'modified.save'
-    a.click()
-    URL.revokeObjectURL(url)
-  }, [parsed, coins, xp, reputation, wallPrice, shopUnlocked, wallsOpened, tutorialsComplete, origValues, fileName])
+    } catch (e) { setError(`${name} could not be read: ${e.message}.`) }
+  }
+  const openFile = (chosen) => chosen && chosen.arrayBuffer().then((buffer) => open(chosen.name, buffer))
+  const openBase = () => fetch(`${import.meta.env.BASE_URL}base.save`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`the server answered ${r.status}`))))
+    .then((buffer) => open('base.save', buffer))
+    .catch((e) => setError(`The base save could not be loaded: ${e.message}.`))
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col">
+    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col [color-scheme:dark]">
       <Navbar />
-      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">Save Editor</h1>
-          <p className="text-gray-400">
-            Edit your Data Center save files — modify money, XP, reputation, walls, and shop unlocks.
-          </p>
-        </div>
+      <main className="flex-1 w-full max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <a href="#/" className={`text-sm text-gray-400 hover:text-gray-200 rounded ${FOCUS}`}>&larr; Back to tools</a>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1">Save editor</h1>
+        <p className="text-sm text-gray-400 mt-1 mb-6">Reads the whole save, changes only what you ask for, and shows you every changed value before you download.</p>
 
-        {/* How to use / Example toggle */}
-        <div className="mb-6">
-          <button
-            onClick={() => setShowExample(!showExample)}
-            className="text-sm text-indigo-400 hover:text-indigo-300 transition-colors flex items-center gap-1"
-          >
-            {showExample ? '- Hide' : '+'} How to Use & Example
-          </button>
-          {showExample && (
-            <div className="mt-3 bg-gray-900 border border-gray-800 rounded-xl p-5 text-sm space-y-4">
-              <div>
-                <h3 className="font-semibold text-gray-200 mb-2">Save File Location</h3>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-gray-400">Windows:</span>
-                    <button onClick={() => copyPath(SAVE_DIR_WINDOWS)} className="text-xs bg-gray-800 hover:bg-gray-700 px-2 py-0.5 rounded cursor-pointer transition-colors">
-                      {copied === SAVE_DIR_WINDOWS ? 'Copied!' : SAVE_DIR_WINDOWS}
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-gray-400">Linux:</span>
-                    <button onClick={() => copyPath(SAVE_DIR_LINUX)} className="text-xs bg-gray-800 hover:bg-gray-700 px-2 py-0.5 rounded cursor-pointer transition-colors">
-                      {copied === SAVE_DIR_LINUX ? 'Copied!' : SAVE_DIR_LINUX}
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-200 mb-2">Steps</h3>
-                <ol className="list-decimal list-inside space-y-1 text-gray-300">
-                  <li>Close the game or save before editing</li>
-                  <li>Navigate to the saves folder above</li>
-                  <li>Drag your <code className="text-xs bg-gray-800 px-1 rounded">.save</code> file into the drop zone below</li>
-                  <li>Edit values or pick a preset</li>
-                  <li>Click <strong>Download Modified Save</strong></li>
-                  <li>Replace the original file in the saves folder</li>
-                  <li>Launch the game and load the save</li>
-                </ol>
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-200 mb-2">Example</h3>
-                <p className="text-gray-400 mb-2">
-                  Want a fresh start with everything accessible? Pick the <strong className="text-gray-200">Starter Boost</strong> preset:
-                  sets your money to $30,000 and unlocks all shop items so you can build freely from the start.
-                </p>
-                <p className="text-gray-400 mb-2">
-                  For late-game testing, use <strong className="text-gray-200">Endgame</strong>: $10M money, 5M XP, 500K reputation,
-                  all items unlocked, and every wall opened.
-                </p>
-                <p className="text-gray-400">
-                  Use <strong className="text-gray-200">Full Unlock</strong> to unlock all shop items and open all walls
-                  without touching your money or XP. Or <strong className="text-gray-200">Open All Walls</strong> to just expand your data center.
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-200 mb-2">Tips</h3>
-                <ul className="list-disc list-inside space-y-1 text-gray-300">
-                  <li>Always back up your save files before editing</li>
-                  <li>Money, XP, and reputation are stored as floats — very large values may lose precision</li>
-                  <li>The editor only modifies the values you change; everything else stays intact</li>
-                </ul>
-              </div>
-            </div>
-          )}
-        </div>
+        {error && <p role="alert" className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
 
-        {/* Drop zone */}
-        <div
-          onDrop={handleDrop}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onClick={() => fileRef.current?.click()}
-          className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors mb-6 ${
-            isDragging
-              ? 'border-indigo-500 bg-indigo-500/10'
-              : 'border-gray-700 hover:border-gray-600'
-          }`}
-        >
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".save"
-            onChange={handleFileSelect}
-            className="hidden"
-          />
-          <div className="text-4xl mb-2">
-            {parsed ? '\u2705' : '\uD83D\uDCBE'}
-          </div>
-          {parsed ? (
-            <p className="text-gray-300">
-              Loaded: <strong>{parsed.saveName || fileName}</strong>
-              <span className="text-gray-500 text-sm ml-2">({fileName})</span>
+        {file ? <Editor key={file.name + file.bytes.length} file={file} onClose={() => setFile(null)} /> : (
+          <div className={`${PANEL} p-6 sm:p-10 text-center border-dashed ${dragging ? 'border-indigo-400 bg-indigo-500/10' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); openFile(e.dataTransfer.files[0]) }}>
+            <h2 className="text-xl font-semibold text-gray-100">Drop a .save file here</h2>
+            <p className="text-base text-gray-300 mt-2 max-w-xl mx-auto">
+              Saves are in <span className="[overflow-wrap:anywhere] text-gray-100">%USERPROFILE%\AppData\LocalLow\Waseku\Data Center\saves</span>. Your file stays on your computer.
             </p>
-          ) : (
-            <>
-              <p className="text-gray-300 font-medium">Drop your .save file here</p>
-              <p className="text-gray-500 text-sm mt-1">or click to browse</p>
-            </>
-          )}
-        </div>
-
-        {!parsed && (
-          <div className="text-center mb-6 -mt-2">
-            <span className="text-gray-500 text-sm">Don't have a save file? </span>
-            <button
-              onClick={(e) => { e.stopPropagation(); loadBaseSave() }}
-              className="text-sm text-indigo-400 hover:text-indigo-300 underline-offset-2 hover:underline transition-colors"
-            >
-              Start from a base save
-            </button>
+            <input ref={picker} type="file" accept=".save" className="hidden" onChange={(e) => { openFile(e.target.files[0]); e.target.value = '' }} />
+            <div className="flex flex-wrap justify-center gap-2 mt-5">
+              <button onClick={() => picker.current.click()} className={PRIMARY}>Choose a save</button>
+              <button onClick={openBase} className={QUIET}>Start from the base save</button>
+            </div>
+            <p className="text-xs text-gray-400 mt-3">The base save is a fresh game from before version 1.2.</p>
           </div>
-        )}
-
-        {error && (
-          <div className="bg-red-900/30 border border-red-800 rounded-lg p-3 mb-6 text-red-300 text-sm">
-            {error}
-          </div>
-        )}
-
-        {parsed && (
-          <>
-            {/* Stats summary */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-yellow-400">${formatNumber(coins)}</div>
-                <div className="text-xs text-gray-500 mt-1">Money</div>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-blue-400">{formatNumber(xp)}</div>
-                <div className="text-xs text-gray-500 mt-1">XP</div>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-green-400">{formatNumber(reputation)}</div>
-                <div className="text-xs text-gray-500 mt-1">Reputation</div>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
-                <div className="text-2xl font-bold text-purple-400">
-                  {parsed.wallsTotal > 0
-                    ? (wallsOpened ? parsed.wallsTotal : parsed.wallsOpened) + '/' + parsed.wallsTotal
-                    : 'N/A'}
-                </div>
-                <div className="text-xs text-gray-500 mt-1">Walls Open</div>
-              </div>
-            </div>
-
-            {/* Presets */}
-            <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
-              <h2 className="text-lg font-semibold mb-3">Presets</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                {Object.entries(PRESETS).map(([key, preset]) => (
-                  <button
-                    key={key}
-                    onClick={() => applyPreset(key)}
-                    className="bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-indigo-500/50 rounded-lg px-3 py-2 text-left transition-colors"
-                  >
-                    <div className="text-sm font-medium">{preset.label}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{preset.description}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Value editors */}
-            <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
-              <h2 className="text-lg font-semibold mb-3">Player Data</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <NumberInput label="Money" value={coins} onChange={setCoins} icon="$" />
-                <NumberInput label="XP" value={xp} onChange={setXp} icon={'\u2B50'} />
-                <NumberInput label="Reputation" value={reputation} onChange={setReputation} icon={'\u2B50'} />
-                <NumberInput label="Wall Price" value={wallPrice} onChange={setWallPrice} icon={'\uD83E\uDDF1'} />
-              </div>
-            </div>
-
-            {/* Toggles */}
-            <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
-              <h2 className="text-lg font-semibold mb-3">Toggles</h2>
-              <div className="flex flex-wrap gap-3">
-                <ToggleButton
-                  label={`Shop Items ${shopUnlocked ? 'Unlocked' : 'Locked'} (${parsed.shopItems.length})`}
-                  enabled={shopUnlocked}
-                  onToggle={() => setShopUnlocked(!shopUnlocked)}
-                />
-                <ToggleButton
-                  label={`Walls ${wallsOpened ? 'Opened' : 'Closed'} (${parsed.wallsTotal})`}
-                  enabled={wallsOpened}
-                  onToggle={() => setWallsOpened(!wallsOpened)}
-                />
-                <ToggleButton
-                  label={tutorialsComplete
-                    ? 'Tutorials Complete'
-                    : `Tutorials Active (${parsed.activeObjectives})`}
-                  enabled={tutorialsComplete}
-                  onToggle={() => setTutorialsComplete(!tutorialsComplete)}
-                />
-              </div>
-              {tutorialsComplete && !origValues.tutorialsComplete && (
-                <p className="text-xs text-gray-500 mt-2">
-                  Tutorial objectives will be cleared on save. Note: this is one-way — toggling off does not restore them.
-                </p>
-              )}
-            </div>
-
-            {/* Download */}
-            <div className="flex justify-center">
-              <button
-                onClick={downloadModified}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-xl font-semibold text-lg transition-colors"
-              >
-                Download Modified Save
-              </button>
-            </div>
-          </>
         )}
       </main>
       <Footer />
