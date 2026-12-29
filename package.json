@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test \"src/**/*.test.mjs\"",
+    "sync-game-data": "node scripts/sync-game-data.mjs",
     "preview": "vite preview",
     "deploy": "vite build && gh-pages -d dist"
   },

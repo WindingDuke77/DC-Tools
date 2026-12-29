@@ -59,6 +59,17 @@ npm run preview   # Preview production build
 npm run lint      # Run ESLint
 ```
 
+## Keeping game data in sync
+
+Customer requirements and prices are checked against an installed copy of the game through [datacenter-mcp](https://github.com/WindingDuke77/datacenter-mcp). Clone it next to this repo (or set `DATACENTER_MCP` to its `src/index.js`), then after a game update run:
+
+```bash
+npm run sync-game-data              # report differences
+npm run sync-game-data -- --write   # also update public/companies.json
+```
+
+Prices live in `constants.js` and `san.js`; the script reports those and you change them by hand.
+
 ## Deployment
 
 Pushes to `main` auto-deploy to GitHub Pages via the included GitHub Actions workflow.
