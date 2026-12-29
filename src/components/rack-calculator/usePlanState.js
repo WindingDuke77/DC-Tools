@@ -33,6 +33,8 @@ export default function usePlanState() {
 
   useEffect(() => { store(CURRENT, { ...portable(input), done: input.done }) }, [input])
   useEffect(() => { store(SAVED, saved) }, [saved])
+  // A shared link is read once; left in the address it would replace the plan again on every reload.
+  useEffect(() => { if (params.has('p') || params.has('cfg')) setParams({}, { replace: true }) }, [params, setParams])
 
   const result = useMemo(() => buildPlan(game, input), [input])
 
@@ -40,8 +42,21 @@ export default function usePlanState() {
   return {
     game, input, result, saved,
     addCustomer: (id) => setInput((p) => ({ ...p, customers: [...p.customers, withUid({ id })] })),
-    addCustom: () => setInput((p) => ({ ...p, customers: [...p.customers, withUid({ name: 'Custom', basePorts: 4, apps: { system: 0, risc: 0, mainframe: 0, gpu: 0 } })] })),
+    addCustom: () => setInput((p) => {
+      // Distinct names keep two custom entries apart in the build steps.
+      let n = 1
+      while (p.customers.some((c) => c.name === `Custom ${n}`)) n++
+      return { ...p, customers: [...p.customers, withUid({ name: `Custom ${n}`, basePorts: 4, apps: { system: 0, risc: 0, mainframe: 0, gpu: 0 } })] }
+    }),
     patchCustomer: patch,
+    moveCustomer: (uid, by) => setInput((p) => {
+      const from = p.customers.findIndex((c) => c.uid === uid)
+      const to = from + by
+      if (from < 0 || to < 0 || to >= p.customers.length) return p
+      const customers = [...p.customers]
+      customers.splice(to, 0, ...customers.splice(from, 1))
+      return { ...p, customers }
+    }),
     removeCustomer: (uid) => setInput((p) => ({ ...p, customers: p.customers.filter((c) => c.uid !== uid) })),
     setOption: (key, value) => setInput((p) => ({ ...p, options: { ...p.options, [key]: value } })),
     toggleDone: (text) => setInput((p) => ({ ...p, done: p.done.includes(text) ? p.done.filter((t) => t !== text) : [...p.done, text] })),

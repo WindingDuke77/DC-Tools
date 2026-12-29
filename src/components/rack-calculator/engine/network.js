@@ -51,19 +51,30 @@ export function planNetwork(game, { customers, serverRacks, servers, services, r
   const sfpDown = access + ofSlot('sfp')
   const qsfpAtHub = ofSlot('qsfp') + serviceLinks
 
-  let aggregation = Math.max(1, redundancy ? 2 : 1, Math.ceil(sfpDown / switches.aggregation.sfp))
+  const forPorts = Math.ceil(sfpDown / switches.aggregation.sfp)
+  let aggregation = Math.max(least, forPorts)
+  // A redundant pair of aggregation switches carries a small build on its own, joined by a two-cable trunk.
+  const pair = redundancy && forPorts <= 2 && qsfpAtHub <= 2 * (switches.aggregation.qsfp - 2)
   let core = 0, uplinks = 0
-  if (aggregation > 1 || qsfpAtHub > switches.aggregation.qsfp) {
+  if (!pair && (aggregation > 1 || qsfpAtHub > switches.aggregation.qsfp)) {
     // Each aggregation switch has four QSFP uplinks; add switches until those carry the load.
     aggregation = Math.max(aggregation, Math.ceil(totalGbit / (switches.aggregation.qsfp * modules.qsfpFiber40.gbit)))
     uplinks = Math.min(switches.aggregation.qsfp, Math.max(least, Math.ceil(totalGbit / aggregation / modules.qsfpFiber40.gbit)))
     core = Math.max(least, Math.ceil((aggregation * uplinks + qsfpAtHub) / switches.core.qsfp))
+    // Each extra core switch joins the others through a two-cable trunk, which takes four more ports.
+    while (aggregation * uplinks + qsfpAtHub + (core - 1) * 4 > core * switches.core.qsfp) core++
   }
-  const hub = core ? 'Core switches' : 'Aggregation switch'
+  const aggName = aggregation > 1 ? 'Aggregation switches' : 'Aggregation switch'
+  const hub = core ? 'Core switches' : aggName
 
-  links.push({ from: 'Access switches', to: aggregation > 1 ? 'Aggregation switches' : 'Aggregation switch', count: access, medium: 'copper', gbit: switches.access.rj45Gbit, module: 'sfpRj45' })
+  links.push({ from: 'Access switches', to: aggName, count: access, medium: 'copper', gbit: switches.access.rj45Gbit, module: 'sfpRj45' })
   add(moduleCount, 'sfpRj45', access)
   add(cables, 'copper', access)
+  if (pair) {
+    links.push({ from: aggName, to: aggName, count: 2, medium: 'qsfp', gbit: modules.qsfpFiber40.gbit, module: 'qsfpFiber40', lacp: 2 })
+    add(moduleCount, 'qsfpFiber40', 4)
+    add(cables, 'qsfp', 2)
+  }
   if (core) {
     links.push({ from: 'Aggregation switches', to: 'Core switches', count: aggregation * uplinks, medium: 'qsfp', gbit: modules.qsfpFiber40.gbit, module: 'qsfpFiber40', load: totalGbit, lacp: uplinks > 1 ? uplinks : 0 })
     add(moduleCount, 'qsfpFiber40', aggregation * uplinks * 2)
@@ -78,7 +89,7 @@ export function planNetwork(game, { customers, serverRacks, servers, services, r
     for (const l of b.links) {
       const m = modules[l.module]
       // SFP links land on aggregation; QSFP links on the hub.
-      const from = m.slot === 'sfp' ? (aggregation > 1 ? 'Aggregation switches' : 'Aggregation switch') : hub
+      const from = m.slot === 'sfp' ? aggName : hub
       links.push({ from, to: `${b.customer.name} base`, count: l.count, medium: m.medium === 'copper' ? 'copper' : m.slot === 'qsfp' ? 'qsfp' : 'fibre', gbit: m.gbit, module: l.module, load: b.customer.gbit, lacp: l.count > 1 ? l.count : 0 })
       add(moduleCount, l.module, l.count * 2 - (l.module === 'sfpRj45' ? Math.min(l.count, b.customer.baseFittedModules ?? 0) : 0))
       add(cables, m.medium === 'copper' ? 'copper' : m.slot === 'qsfp' ? 'qsfp' : 'fibre', l.count)
@@ -96,6 +107,12 @@ export function planNetwork(game, { customers, serverRacks, servers, services, r
     links.push({ from: services.firewalls > 1 ? 'Firewalls' : 'Firewall', to: 'Internet device', count: services.firewalls, medium: 'qsfp', gbit: modules.qsfpFiber40.gbit, module: 'qsfpFiber40' })
     add(moduleCount, 'qsfpFiber40', services.firewalls * 2)
     add(cables, 'qsfp', services.firewalls)
+  }
+  if (services.firewalls > 1) {
+    // Firewalls sharing a cluster IP need a link of their own to stay in step (in-game firewall help).
+    links.push({ from: 'Firewalls', to: 'Firewalls', count: 1, medium: 'qsfp', gbit: modules.qsfpFiber40.gbit, module: 'qsfpFiber40' })
+    add(moduleCount, 'qsfpFiber40', 2)
+    add(cables, 'qsfp', 1)
   }
   return { mode: core ? 'core' : 'aggregated', access, aggregation, core, links, modules: moduleCount, cables, totalGbit, warnings }
 }

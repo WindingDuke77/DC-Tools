@@ -6,7 +6,8 @@
   "iops, Gbit figures and iopsPerGbit rest on two factors that are inferred, not read: speed x 100,000 = IOPS (the shop card of a 3U server says 5000 IOPS) and speed x 5 = Gbit/s (the module names say 10, 25 and 40 Gbps).",
   "eolHours is the end of life the shop shows. Device prefabs carry a separate eolTime that differs for some items; which the game applies is not confirmed.",
   "storage.parityDisks comes from the game's storage tutorial text, not from a stored value.",
-  "Usable IPs per app are not in the game files and are not exported."
+  "Usable IPs per app are not in the game files and are not exported.",
+  "serviceRequests: a customer's requests depend on the order it was signed, not on which customer it is. subnetSignUps and internetSignUps list the sign-up numbers (first customer signed = 1) that get that request; from networkFirstCustomer on every customer gets both. Storage requests start at storageFirstCustomer, only for System X and RISC apps, each for the larger of storageMinTB and storageTBPerAppValue x (app IOPS / 10,000) TB; a save shows that not every such app gets one, and the condition is not known. Checked against a save with all 34 customers."
  ],
  "iopsPerGbit": 20000,
  "serverPortGbit": 1,
@@ -1177,7 +1178,23 @@
   "networkFirstCustomer": 18,
   "storageFirstCustomer": 10,
   "storageMinTB": 256,
-  "storageTBPerAppValue": 20
+  "storageTBPerAppValue": 20,
+  "subnetIopsShare": 0.5,
+  "subnetSignUps": [
+   3,
+   7,
+   9,
+   11,
+   13,
+   15,
+   17
+  ],
+  "internetSignUps": [
+   5,
+   10,
+   12,
+   16
+  ]
  },
  "shopUnlocks": [
   {

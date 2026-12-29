@@ -29,7 +29,7 @@ export function buildSteps(plan) {
   }
   if (services.firewalls) {
     add('Services', `Rack ${n(services.firewalls, 'firewall')}${services.firewalls > 1 ? ' and give them the same cluster IP, with a cable between them' : ''}.`)
-    for (const name of services.internet) add('Services', `${name}: create a subnet on the router, route it to the app's VLAN with the firewall as next hop, add a firewall rule allowing TCP 443, and cable the firewall to the Internet device.`)
+    for (const name of services.internet) add('Services', `${name}: create a subnet on the router, route it to the app's VLAN with the firewall as next hop, add a firewall rule allowing the app's TCP ports (System X 80 and 443, RISC 22 and 5432, GPU 1521, Mainframe 3270), and cable the firewall to the Internet device.`)
   }
   for (const c of customers.filter((x) => x.storage)) {
     const s = c.storage
@@ -37,7 +37,7 @@ export function buildSteps(plan) {
     if (s.disks) add('Storage', `${c.name}: insert ${s.disks.count} x ${s.disks.disk.name} into each box.`)
     add('Storage', `${c.name}: fit an HBA card in ${n(s.hbas, 'System X or RISC server')}, cable both ports to the storage switches, and cable the switches to the boxes with fibre (${n(s.fibreCables, 'cable')}).`)
     if (s.islTrunks) add('Storage', `${c.name}: join the storage switches with ${n(s.islTrunks, 'ISL trunk')} of two ports each.`)
-    add('Storage', `${c.name}: in the storage box settings assign up to ${Math.floor(s.perServerTB)} TB to each of those servers.`)
+    add('Storage', `${c.name}: in the storage box settings assign up to ${Math.ceil(s.perServerTB)} TB to each of those servers.`)
   }
   return steps
 }

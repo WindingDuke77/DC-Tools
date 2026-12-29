@@ -9,7 +9,7 @@ export default function Navbar() {
             <img 
                 src={ICON_URL} alt="Data Center icon" className="w-8 h-8 rounded cursor-pointer" />
           </a>
-          Data Center Tools
+          <span className="hidden sm:inline whitespace-nowrap">Data Center Tools</span>
         </div>
         <div className="flex items-center gap-6 text-sm text-gray-400">
           <a

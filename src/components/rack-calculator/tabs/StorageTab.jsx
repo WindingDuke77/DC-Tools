@@ -29,7 +29,7 @@ export default function StorageTab({ result, game }) {
             <Fact label="ISL trunks" value={c.storage.islTrunks} />
             <Fact label="Fibre cables" value={c.storage.fibreCables} />
           </dl>
-          <p className="text-sm text-gray-300 mt-3">Assign up to {Math.floor(c.storage.perServerTB)} TB to each of those servers in the storage box settings.</p>
+          <p className="text-sm text-gray-300 mt-3">Assign up to {Math.ceil(c.storage.perServerTB)} TB to each of those servers in the storage box settings.</p>
         </section>
       ))}
       <section className={`${PANEL} p-4`}>

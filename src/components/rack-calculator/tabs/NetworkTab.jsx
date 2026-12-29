@@ -41,7 +41,7 @@ export default function NetworkTab({ result, game }) {
           {(services.routers > 0 || services.firewalls > 0) && (
             <ul className="space-y-2 content-start">
               {services.routers > 0 && <li><Tier colour={DEVICE_COLOURS.router} title={`${services.routers} x router`} detail={`For ${[...new Set([...services.subnet, ...services.internet])].join(', ')}`} /></li>}
-              {services.firewalls > 0 && <li><Tier colour={DEVICE_COLOURS.firewall} title={`${services.firewalls} x firewall`} detail="Between the routed subnet and the Internet device, allowing TCP 443" /></li>}
+              {services.firewalls > 0 && <li><Tier colour={DEVICE_COLOURS.firewall} title={`${services.firewalls} x firewall`} detail="Between the routed subnet and the Internet device, allowing the app's TCP ports" /></li>}
             </ul>
           )}
         </div>
@@ -61,7 +61,7 @@ export default function NetworkTab({ result, game }) {
                 <tr key={i}>
                   <td className={TD}>{l.from}</td>
                   <td className={TD}>{l.to}</td>
-                  <td className={`${TD} ${NUM}`}>{l.count}{l.lacp ? ` (LACP ${l.lacp})` : ''}</td>
+                  <td className={`${TD} ${NUM} whitespace-nowrap`}>{l.count}{l.lacp ? ` (LACP ${l.lacp})` : ''}</td>
                   <td className={`${TD} whitespace-nowrap`}>{CABLE[l.medium]}</td>
                   <td className={`${TD} ${NUM} whitespace-nowrap`}>{l.gbit} Gbit</td>
                   <td className={`${TD} whitespace-nowrap`}>{l.module ? game.modules[l.module].name : 'None'}</td>

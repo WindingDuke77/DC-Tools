@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { plan } from './plan.js'
 import { serverMix, ipsForIops } from './servers.js'
 import { disksFor, planStorage } from './storage.js'
+import { requestsFor } from './services.js'
 
 const game = JSON.parse(fs.readFileSync(new URL('../../../data/game.json', import.meta.url), 'utf8'))
 const row = (p, key) => p.shopping.find((r) => r.key === key)
@@ -58,17 +59,60 @@ test('a large customer gets aggregation, and a core only when needed', () => {
 
 test('two customers share the upper layers; service requests add one router and one firewall', () => {
   const [a, b] = [game.customers[9], game.customers[20]]
-  const p = plan(game, { customers: [{ id: a.id, subnetRequest: true }, { id: b.id, internetRequest: true }] })
+  const p = plan(game, { customers: [{ id: a.id, subnetRequest: true }, { id: b.id, internetRequest: true }], options: { autoRequests: false } })
   assert.equal(p.customers.length, 2)
   assert.deepEqual([p.services.routers, p.services.firewalls], [1, 1])
   assert.ok(p.network.links.some((l) => l.to === 'Internet device'))
   assert.equal(row(p, game.switches.router.key).qty, 1)
   assert.equal(p.totals.reputation, Math.max(a.reputation, b.reputation))
-  assert.ok(p.steps.some((s) => s.group === 'Services' && s.text.includes('TCP 443')))
+  assert.ok(p.steps.some((s) => s.group === 'Services' && s.text.includes('TCP ports')))
   // Every server rack label is one of the two customers: racks are not shared unless asked.
   assert.ok(p.racks.filter((r) => r.servers.length).every((r) => [a.name, b.name].includes(r.label)))
   const mixed = plan(game, { customers: [{ id: a.id }, { id: b.id }], options: { mixRacks: true } })
   assert.ok(mixed.totals.racks <= p.totals.racks)
+})
+
+test('service requests follow the sign-up order, as seen in a save with all 34 customers', () => {
+  const ask = (n, apps) => requestsFor(game.serviceRequests, game.storage.hba.serverTypes, n, apps)
+  assert.deepEqual(ask(2, { system: 80000 }), { subnetRequest: false, internetRequest: false, storageTB: 0 })
+  assert.deepEqual(ask(3, { system: 80000 }), { subnetRequest: true, internetRequest: false, storageTB: 0 })
+  assert.deepEqual(ask(5, { system: 80000 }), { subnetRequest: false, internetRequest: true, storageTB: 0 })
+  // In that save the 10th customer signed (System X 250,000, RISC 350,000) was asked for 500 TB and 700 TB.
+  assert.deepEqual(ask(10, { system: 250000, risc: 350000, mainframe: 640000, gpu: 350000 }), { subnetRequest: false, internetRequest: true, storageTB: 1200 })
+  // The 26th (System X 40,000) got both network requests and the 256 TB minimum.
+  assert.deepEqual(ask(26, { system: 40000 }), { subnetRequest: true, internetRequest: true, storageTB: 256 })
+
+  const three = plan(game, { customers: [{ id: 0 }, { id: 1 }, { id: 2 }] })
+  assert.deepEqual(three.customers.map((c) => c.subnetRequest), [false, false, true])
+  assert.equal(three.services.routers, 1)
+  assert.equal(plan(game, { customers: [{ id: 0 }, { id: 1 }, { id: 2 }], options: { autoRequests: false } }).services.routers, 0)
+  // A typed figure replaces the game's own, and 0 means no storage.
+  const tenth = (storageTB) => plan(game, { customers: [...Array.from({ length: 9 }, (_, id) => ({ id })), { id: 9, storageTB }] }).customers[9].storage
+  assert.ok(tenth('').tb >= 256)
+  assert.equal(tenth('300').tb, 300)
+  assert.equal(tenth('0'), null)
+})
+
+test('ports add up: core trunks are counted, and a small redundant build needs no core', () => {
+  // Eleven large customers once needed 65 QSFP ports on two core switches (64).
+  const big = plan(game, { customers: Array.from({ length: 11 }, (_, i) => ({ id: 21 + i, internetRequest: i === 0 })), options: { autoRequests: false } })
+  const at = (name) => big.network.links.filter((l) => l.from === name || l.to === name).reduce((s, l) => s + l.count * (l.from === l.to ? 2 : 1), 0)
+  assert.ok(at('Core switches') <= big.network.core * game.switches.core.qsfp)
+
+  const small = plan(game, { customers: [{ id: 5 }], options: { redundancy: true } })
+  assert.deepEqual([small.network.aggregation, small.network.core], [2, 0])
+  assert.ok(small.network.links.some((l) => l.from === 'Aggregation switches' && l.to === 'Aggregation switches' && l.count === 2))
+
+  // Two firewalls sharing a cluster IP get a link of their own.
+  const pair = plan(game, { customers: [{ id: 18, internetRequest: true }], options: { redundancy: true, autoRequests: false } })
+  assert.ok(pair.network.links.some((l) => l.from === 'Firewalls' && l.to === 'Firewalls'))
+  // A custom 4-port base has the same two fitted modules as the game's own.
+  const own = (c) => plan(game, { customers: [c] }).totals.cost
+  assert.equal(own({ name: 'Mine', basePorts: 4, apps: { system: 40000 } }), own({ id: 0 }))
+  // Each storage fabric reaches the box, and the per-server figure covers the request.
+  const s = planStorage(game.storage, 20, 4, true)
+  assert.ok(s.fibreCables >= s.hbas * 2 + 2)
+  assert.ok(Math.ceil(planStorage(game.storage, 260, 40).perServerTB) * planStorage(game.storage, 260, 40).hbas >= 260)
 })
 
 test('storage follows the tutorial: full box of the largest disks gives 268.8 TB, 256 TB by bandwidth', () => {

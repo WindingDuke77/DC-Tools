@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { SERVER_LABELS } from './engine/plan.js'
-import { FOCUS, INPUT, LABEL, PANEL, PRIMARY, QUIET, coins, iconUrl } from './ui.js'
+import { requestsFor } from './engine/services.js'
+import { FOCUS, FOCUS_INSET, INPUT, LABEL, PANEL, PRIMARY, QUIET, coins, iconUrl } from './ui.js'
 
 const TYPES = ['system', 'risc', 'mainframe', 'gpu']
 const totalIops = (apps) => Object.values(apps).reduce((s, a) => s + (typeof a === 'number' ? a : a.iops), 0)
+const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 const short = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}k`)
 
 function Check({ label, hint, checked, onChange }) {
@@ -38,7 +40,7 @@ function Picker({ game, taken, onPick, onCustom }) {
       <ul className="max-h-72 overflow-y-auto divide-y divide-gray-800">
         {list.map((c) => (
           <li key={c.id}>
-            <button onClick={() => onPick(c.id)} className={`w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-800 ${FOCUS}`}>
+            <button onClick={() => onPick(c.id)} className={`w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-gray-800 ${FOCUS_INSET}`}>
               <Logo icon={c.icon} name={c.name} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm text-gray-100 truncate">{c.name}</span>
@@ -49,17 +51,20 @@ function Picker({ game, taken, onPick, onCustom }) {
         ))}
         {list.length === 0 && <li className="px-3 py-4 text-sm text-gray-400">No customer matches that search.</li>}
       </ul>
-      <button onClick={onCustom} className={`w-full px-3 py-2.5 text-sm text-indigo-300 hover:bg-gray-800 border-t border-gray-800 text-left ${FOCUS}`}>
+      <button onClick={onCustom} className={`w-full px-3 py-2.5 text-sm text-indigo-300 hover:bg-gray-800 border-t border-gray-800 text-left ${FOCUS_INSET}`}>
         Enter my own IOPS instead
       </button>
     </div>
   )
 }
 
-function CustomerCard({ game, entry, onPatch, onRemove }) {
+function CustomerCard({ game, entry, place, auto, onPatch, onRemove, onMove }) {
   const known = entry.id === undefined ? null : game.customers.find((c) => c.id === entry.id)
   const name = known?.name ?? entry.name
   const canStore = TYPES.some((t) => game.storage.hba.serverTypes.includes(t) && (known ? known.apps[t] : entry.apps[t]))
+  const asked = auto ? requestsFor(game.serviceRequests, game.storage.hba.serverTypes, place, Object.fromEntries(TYPES.map((t) => [t, known ? known.apps[t]?.iops ?? 0 : entry.apps[t] ?? 0]))) : null
+  const network = asked && [asked.subnetRequest && 'a subnet request', asked.internetRequest && 'an internet access request'].filter(Boolean).join(' and ')
+  const arrow = `text-gray-400 hover:text-white w-7 h-8 rounded-lg hover:bg-gray-800 leading-none disabled:opacity-30 disabled:hover:bg-transparent ${FOCUS}`
   return (
     <li className="border border-gray-800 rounded-lg p-3">
       <div className="flex items-center gap-3">
@@ -79,7 +84,7 @@ function CustomerCard({ game, entry, onPatch, onRemove }) {
             <label key={t} className="text-xs text-gray-400">
               {SERVER_LABELS[t]} IOPS
               <input type="text" inputMode="numeric" value={entry.apps[t] || ''} placeholder="0"
-                onChange={(e) => onPatch({ apps: { ...entry.apps, [t]: Number(e.target.value.replace(/\D/g, '').slice(0, 9)) } })}
+                onChange={(e) => onPatch({ apps: { ...entry.apps, [t]: Number(e.target.value.replace(/\D/g, '').slice(0, 7)) } })}
                 className={`${INPUT} w-full mt-1 tabular-nums`} />
             </label>
           ))}
@@ -95,18 +100,37 @@ function CustomerCard({ game, entry, onPatch, onRemove }) {
       )}
 
       <div className="mt-2 pt-2 border-t border-gray-800">
-        <Check label="Subnet request" hint="Needs a router" checked={entry.subnetRequest} onChange={(v) => onPatch({ subnetRequest: v })} />
-        <Check label="Internet access request" hint="Needs a router and a firewall" checked={entry.internetRequest} onChange={(v) => onPatch({ internetRequest: v })} />
-        {canStore && (
+        {asked
+          ? (
+            <div className="flex items-start gap-1">
+              <p className="min-w-0 flex-1 text-sm text-gray-200 py-1">Signed {nth(place)}: {network ? `the game sends ${network}.` : 'no network request.'}</p>
+              {onMove && (
+                <>
+                  <button onClick={() => onMove(-1)} disabled={place === 1} aria-label={`Sign ${name} earlier`} className={arrow}>&uarr;</button>
+                  <button onClick={() => onMove(1)} disabled={!onMove.canLater} aria-label={`Sign ${name} later`} className={arrow}>&darr;</button>
+                </>
+              )}
+            </div>
+          )
+          : (
+            <>
+              <Check label="Subnet request" hint="Needs a router" checked={entry.subnetRequest} onChange={(v) => onPatch({ subnetRequest: v })} />
+              <Check label="Internet access request" hint="Needs a router and a firewall" checked={entry.internetRequest} onChange={(v) => onPatch({ internetRequest: v })} />
+            </>
+          )}
+        {(canStore || Number(entry.storageTB) > 0) && (
           <label className="flex items-center justify-between gap-3 py-1 text-sm text-gray-200">
             Storage request
             <span className="flex items-center gap-1.5">
-              <input type="text" inputMode="numeric" value={entry.storageTB} placeholder="0" aria-label={`Storage for ${name} in TB`}
+              <input type="text" inputMode="numeric" value={entry.storageTB} placeholder={asked ? String(asked.storageTB) : '0'} aria-label={`Storage for ${name} in TB`}
                 onChange={(e) => onPatch({ storageTB: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                 className={`${INPUT} w-20 py-1 text-right tabular-nums`} />
               <span className="text-xs text-gray-400">TB</span>
             </span>
           </label>
+        )}
+        {canStore && asked?.storageTB > 0 && entry.storageTB === '' && (
+          <p className="text-xs text-gray-400">The game can ask for up to {asked.storageTB.toLocaleString('en-GB')} TB here. Type the real figure once it does, or 0 for none.</p>
         )}
       </div>
     </li>
@@ -118,8 +142,11 @@ export default function PlanInputs({ state }) {
   const [picking, setPicking] = useState(input.customers.length === 0)
   const [name, setName] = useState('')
   const [copied, setCopied] = useState(false)
+  const freeName = () => { let n = 1; while (saved.some((s) => s.name === `Plan ${n}`)) n++; return `Plan ${n}` }
   const taken = new Set(input.customers.map((c) => c.id).filter((id) => id !== undefined))
-  const anyStorage = input.customers.some((c) => Number(c.storageTB) > 0)
+  const anyStorage = state.result?.customers.some((c) => c.storage)
+  const auto = input.options.autoRequests
+  const rules = game.serviceRequests
 
   const share = () => navigator.clipboard.writeText(state.shareUrl()).then(() => {
     setCopied(true)
@@ -139,12 +166,22 @@ export default function PlanInputs({ state }) {
             onCustom={() => { state.addCustom(); setPicking(false) }} />
         )}
         {input.customers.length > 0 && (
-          <ul className="space-y-2 mt-3">
-            {input.customers.map((entry) => (
-              <CustomerCard key={entry.uid} game={game} entry={entry}
-                onPatch={(changes) => state.patchCustomer(entry.uid, changes)} onRemove={() => state.removeCustomer(entry.uid)} />
-            ))}
-          </ul>
+          <>
+            <div className="mt-3">
+              <Check label="Work out service requests for me" hint="The game hands them out by the order you sign customers, so keep this list in that order"
+                checked={auto} onChange={(v) => state.setOption('autoRequests', v)} />
+              <p className="text-xs text-gray-400 mt-1">Each request pays {coins(rules.reward)} when done and cuts that customer's income by {rules.incomePenaltyPerOpen * 100}% while it is open.</p>
+            </div>
+            <ul className="space-y-2 mt-3">
+              {input.customers.map((entry, index) => {
+                const move = auto && input.customers.length > 1 ? Object.assign((by) => state.moveCustomer(entry.uid, by), { canLater: index < input.customers.length - 1 }) : null
+                return (
+                  <CustomerCard key={entry.uid} game={game} entry={entry} place={index + 1} auto={auto} onMove={move}
+                    onPatch={(changes) => state.patchCustomer(entry.uid, changes)} onRemove={() => state.removeCustomer(entry.uid)} />
+                )
+              })}
+            </ul>
+          </>
         )}
       </section>
 
@@ -175,7 +212,7 @@ export default function PlanInputs({ state }) {
         <h2 className={`${LABEL} mb-3`}>Save and share</h2>
         <div className="flex gap-2">
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder="Plan name" aria-label="Plan name" className={`${INPUT} min-w-0 flex-1`} />
-          <button disabled={!input.customers.length} onClick={() => { state.save(name.trim() || `Plan ${saved.length + 1}`); setName('') }} className={`${PRIMARY} disabled:opacity-40`}>Save</button>
+          <button disabled={!input.customers.length} onClick={() => { state.save(name.trim() || freeName()); setName('') }} className={`${PRIMARY} disabled:opacity-40`}>Save</button>
         </div>
         <div className="flex flex-wrap gap-2 mt-2">
           <button disabled={!input.customers.length} onClick={share} className={`${QUIET} disabled:opacity-40`}>{copied ? 'Link copied' : 'Copy share link'}</button>

@@ -1,6 +1,8 @@
 // Shared look of the calculator: one place for the class strings and colours its parts repeat.
 export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400'
 export const PANEL = 'bg-gray-900 border border-gray-800 rounded-xl'
+// For controls flush against a clipping edge, where a ring drawn outside would be cut off.
+export const FOCUS_INSET = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400'
 export const INPUT = `bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-indigo-500 ${FOCUS}`
 export const BUTTON = `whitespace-nowrap text-sm font-medium px-3 py-2 rounded-lg transition-colors ${FOCUS}`
 export const PRIMARY = `${BUTTON} bg-indigo-600 hover:bg-indigo-500 text-white`

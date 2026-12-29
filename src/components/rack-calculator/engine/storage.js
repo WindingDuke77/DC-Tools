@@ -25,13 +25,14 @@ export function planStorage(storage, tb, servers, dualFabric = false) {
   const perBox = tb / boxes
   const disks = disksFor(storage, perBox)
   const hbas = Math.ceil(tb / serverTB)
-  const boxLinks = Math.min(storage.box.ports, Math.ceil(perBox * storage.gbitPerTB / storage.box.portGbit)) * boxes
+  const fabrics = dualFabric ? 2 : 1
+  // Every fabric needs its own cable to each box.
+  const boxLinks = Math.max(fabrics, Math.min(storage.box.ports, Math.ceil(perBox * storage.gbitPerTB / storage.box.portGbit))) * boxes
   const hbaLinks = hbas * storage.hba.ports
   // Each extra switch joins the others through a two-port ISL trunk, which costs two ports at each end.
   let switches = Math.ceil((boxLinks + hbaLinks) / storage.switch.ports)
   while ((switches - 1) * 4 + boxLinks + hbaLinks > switches * storage.switch.ports) switches++
   // Two separate fabrics: each HBA port goes to a different one, so the switches split evenly and never join.
-  const fabrics = dualFabric ? 2 : 1
   if (dualFabric) switches = Math.max(2, switches + (switches % 2))
   const warnings = []
   if (!disks) warnings.push(`No disk size fits ${Math.round(perBox)} TB in one storage box`)

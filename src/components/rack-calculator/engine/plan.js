@@ -1,21 +1,22 @@
 // Turns a list of customers and a few choices into a full build plan. Pure data in, pure data out.
 import { ipsForIops, serverMix } from './servers.js'
 import { packServers, placeDevices } from './racks.js'
-import { planServices } from './services.js'
+import { planServices, requestsFor } from './services.js'
 import { planStorage } from './storage.js'
 import { planNetwork } from './network.js'
 import { shoppingList, totals } from './cost.js'
 import { buildSteps } from './steps.js'
 
 export const SERVER_LABELS = { system: 'System X', risc: 'RISC', mainframe: 'Mainframe', gpu: 'GPU' }
-export const DEFAULT_OPTIONS = { strategy: 'cheapest', redundancy: false, networkRack: false, mixRacks: false, dualFabric: false, coins: 0 }
+export const DEFAULT_OPTIONS = { strategy: 'cheapest', redundancy: false, networkRack: false, mixRacks: false, dualFabric: false, autoRequests: true, coins: 0 }
 
 // input.customers: [{ id } | { name, basePorts, apps: { system: iops, ... } }], each with optional storageTB,
-// subnetRequest, internetRequest. Returns null when nothing is asked for.
+// subnetRequest, internetRequest. With options.autoRequests the requests come from each customer's place in the list
+// (the order they are signed) and a typed storageTB overrides the game's figure. Returns null when nothing is asked for.
 export function plan(game, input) {
   const options = { ...DEFAULT_OPTIONS, ...input.options }
   const warnings = []
-  const customers = input.customers.map((entry) => {
+  const customers = input.customers.map((entry, index) => {
     const known = entry.id === undefined ? null : game.customers.find((c) => c.id === entry.id)
     const apps = Object.entries(known ? known.apps : entry.apps ?? {})
       .map(([type, app]) => (typeof app === 'number' ? { type, iops: app } : { type, ...app }))
@@ -28,13 +29,15 @@ export function plan(game, input) {
     const name = known?.name ?? entry.name ?? 'Custom'
     for (const app of apps) if (app.servers.overIps) warnings.push(`${name}, ${app.label}: ${app.servers.count} servers do not fit the ${app.usableIps} usable IPs of its subnet`)
     const hbaServers = apps.filter((a) => game.storage.hba.serverTypes.includes(a.type)).reduce((s, a) => s + a.servers.count, 0)
-    const storage = planStorage(game.storage, Number(entry.storageTB) || 0, hbaServers, options.dualFabric)
-    if (storage) warnings.push(...storage.warnings.map((w) => `${name}: ${w}`))
+    const auto = options.autoRequests ? requestsFor(game.serviceRequests, game.storage.hba.serverTypes, index + 1, Object.fromEntries(apps.map((a) => [a.type, a.iops]))) : null
+    const typedTB = entry.storageTB === '' || entry.storageTB == null ? null : Number(entry.storageTB) || 0
+    const storage = planStorage(game.storage, typedTB ?? auto?.storageTB ?? 0, hbaServers, options.dualFabric)
+    if (storage && apps.length) warnings.push(...storage.warnings.map((w) => `${name}: ${w}`))
     return {
       id: known?.id ?? null, name, icon: known?.icon ?? null, reputation: known?.reputation ?? 0, finePerHour: known?.finePerHour ?? 0,
-      basePorts: known?.basePorts ?? entry.basePorts ?? 4, baseFittedModules: known?.baseFittedModules ?? 0, apps, storage,
+      basePorts: known?.basePorts ?? entry.basePorts ?? 4, baseFittedModules: known?.baseFittedModules ?? game.customers.find((c) => c.basePorts === (entry.basePorts ?? 4))?.baseFittedModules ?? 0, apps, storage,
       gbit: apps.reduce((s, a) => s + a.gbit, 0),
-      subnetRequest: Boolean(entry.subnetRequest), internetRequest: Boolean(entry.internetRequest),
+      subnetRequest: auto ? auto.subnetRequest : Boolean(entry.subnetRequest), internetRequest: auto ? auto.internetRequest : Boolean(entry.internetRequest),
     }
   }).filter((c) => c.apps.length)
   if (!customers.length) return null
