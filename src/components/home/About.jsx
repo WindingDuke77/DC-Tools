@@ -13,10 +13,10 @@ export default function About() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
         <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">About the Game</h2>
         <p className="text-gray-400 max-w-2xl mx-auto mb-6">
-          Build, cable, and automate. Assemble racks, servers, and switches, connect
-          enough capacity for each app, earn money from processed data, and unlock gear and
-          bigger customers with XP and reputation. Follow colored data packets as your center
-          comes to life.
+          Data Center is a game about running a server hall. You fill racks with servers and switches
+          and cable them together, so that each customer app gets the capacity it asks for. The data
+          they process earns money, and XP and reputation open up new gear and bigger customers.
+          Coloured data packets show the traffic moving through your network.
         </p>
         <div className="flex flex-wrap justify-center gap-3 text-sm">
           {TAGS.map((tag) => (

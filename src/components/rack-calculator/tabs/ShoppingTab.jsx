@@ -24,7 +24,7 @@ export default function ShoppingTab({ result }) {
           <thead>
             <tr className="border-b border-gray-800">
               <th className={TH}>Item</th><th className={`${TH} text-right`}>Needed</th><th className={`${TH} text-right`}>Buy</th>
-              <th className={`${TH} text-right`}>Price</th><th className={`${TH} text-right`}>Total</th><th className={`${TH} text-right`}>Unlocks at</th>
+              <th className={`${TH} text-right`}>Price</th><th className={`${TH} text-right`}>Total</th><th className={`${TH} text-right`}>XP needed</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-800">

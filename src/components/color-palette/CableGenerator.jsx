@@ -475,7 +475,7 @@ export default function CableGenerator() {
               type="text"
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
-              placeholder="Palette name…"
+              placeholder="Palette name"
               className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-indigo-500"
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}
             />
@@ -538,7 +538,7 @@ export default function CableGenerator() {
                     ))}
                   </div>
 
-                  {/* Name — inline rename */}
+                  {/* Name: inline rename */}
                   {renamingId === entry.id ? (
                     <input
                       autoFocus

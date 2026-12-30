@@ -14,13 +14,13 @@ function ToolCard({ icon, title, description, link }) {
 const tools = [
   {
     title: 'Color Palette Generator',
-    description: 'Pick colours for racks, servers, and cables on an interactive rack diagram.',
+    description: 'Pick a server type or make your own palette, and see the rack and cable colours on a 3D preview.',
     icon: '🎨',
     link: '#/tools/color-palette',
   },
   {
     title: 'Cable Palette Generator',
-    description: 'Generate rack and cable colour palettes — lock, randomize, and share like Coolors.',
+    description: 'Generate colour palettes for racks and cables. Lock the colours you like and share the result.',
     icon: '🔌',
     link: '#/tools/cable-generator',
   },
@@ -32,7 +32,7 @@ const tools = [
   },
   {
     title: 'Save Editor',
-    description: 'Edit save files — modify money, XP, reputation, and unlock shop items.',
+    description: 'Open a save, change coins, XP, reputation, shop items or walls, and download the result.',
     icon: '💾',
     link: '#/tools/save-editor',
   },
@@ -43,7 +43,7 @@ export default function ToolsGrid() {
     <section id="tools" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
       <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-center mb-4">Tools</h2>
       <p className="text-gray-400 text-center mb-12 max-w-xl mx-auto">
-        Handy utilities to help you plan, optimise, and manage your data center.
+        Tools for planning and building your data centre.
       </p>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {tools.map((tool) => (

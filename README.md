@@ -186,7 +186,7 @@ Navigate to `http://localhost:3000/#/tools/my-tool`.
 
 ## Community Gallery
 
-The [Gallery](https://windingduke77.github.io/DC-Tools/#/gallery) page showcases community screenshots. To submit yours, DM **@dutc** on Discord or open a PR adding your images to `public/gallery/` and updating `public/gallery/manifest.json`.
+The [Gallery](https://windingduke77.github.io/DC-Tools/#/gallery) page shows community screenshots. To submit yours, DM **@dutc** on Discord or open a PR adding your images to `public/gallery/` and updating `public/gallery/manifest.json`.
 
 ## License
 

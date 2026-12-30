@@ -177,7 +177,7 @@ function RackSVG({ rack, cable, server }) {
         <animate attributeName="opacity" values="1;0.3;1" dur="2s" repeatCount="indefinite" />
       </circle>
       <circle cx={slotX + slotW - 12} cy={serverY + 8} r="2.5" fill="#22c55e" opacity="0.4" />
-      {/* Drive bays — single row of 4 */}
+      {/* Drive bays: single row of 4 */}
       {[0, 1, 2, 3].map(i => (
         <rect key={`d-${i}`} x={slotX + 8 + i * 30} y={serverY + 16} width="24" height="16" rx="2" fill="black" opacity="0.18" stroke="black" strokeWidth="0.4" strokeOpacity="0.25" />
       ))}
@@ -380,11 +380,11 @@ export default function ColorPalette() {
         </div>
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2">Color Palette Generator</h1>
         <p className="text-gray-400 mb-10">
-          Pick a server type or create a custom palette — rack and cable colours update live.
+          Pick a server type or create a custom palette. Rack and cable colours update as you go.
         </p>
 
         <div className="grid lg:grid-cols-2 gap-12 items-start">
-          {/* 3D Previews — 2×2 grid, rack spans left column */}
+          {/* 3D Previews: 2×2 grid, rack spans left column */}
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-4" style={{ gridTemplateRows: '1fr 1fr' }}>
               <div className="row-span-2 flex flex-col">
@@ -446,7 +446,7 @@ export default function ColorPalette() {
             {state.type === 'custom' && (
               <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-4">
                 <div>
-                  <p className="text-xs text-gray-400 mb-2">Pick a server colour — rack &amp; cable derive automatically:</p>
+                  <p className="text-xs text-gray-400 mb-2">Pick a server colour. The rack and cable colours follow from it:</p>
                   <label className="relative cursor-pointer inline-block">
                     <input
                       type="color"
@@ -533,7 +533,7 @@ export default function ColorPalette() {
                   type="text"
                   value={saveName}
                   onChange={(e) => setSaveName(e.target.value)}
-                  placeholder="Preset name…"
+                  placeholder="Preset name"
                   className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-indigo-500"
                 />
                 <button
