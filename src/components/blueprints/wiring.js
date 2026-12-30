@@ -58,12 +58,48 @@ export function whyNot(blueprint, game, a, b) {
   return null
 }
 
-// Run a cable between two ports: each end is { deviceIndex, port }. Throws with the reason when it cannot.
-export function connect(blueprint, game, a, b, colour) {
+// The cable holders on the rack's two rails: [{ side, column, level, x, y, z }], level 0 the highest. A cable is
+// routed by listing the holders it passes, which the game stores by their position on the rack.
+export const HOLDERS = data.holders
+export const holderIndex = (position) => HOLDERS.findIndex((holder) => near(holder, position))
+
+// How far down the rack something is, in positions from the top (0 to 47, with fractions).
+export const holderDepth = (holder) => 46.5 - (holder.y - data.rack.bottomY) / data.rack.stepY
+export function portDepth(device, port) {
+  const rows = [...new Set(portsOf(device).map((p) => p.y.toFixed(3)))].sort((a, b) => b - a)
+  return device.positionIndex + (rows.indexOf(port.y.toFixed(3)) + 0.5) / rows.length * device.sizeInU
+}
+
+// A tidy route for a cable between two ports: out to the rail on the side the first port is on, along it, and
+// back in. Ports within a few positions of each other are joined directly: a detour to the rail would be longer.
+const SHORT_RUN = 6
+export function tidyRoute(blueprint, a, b, side) {
+  const depth = (end) => portDepth(blueprint.devices[end.deviceIndex], end.port)
+  if (!side && Math.abs(depth(a) - depth(b)) < SHORT_RUN) return []
+  const rail = HOLDERS.filter((holder) => holder.side === (side ?? (a.port.x >= 0 ? 'left' : 'right')) && holder.column === 0)
+  const nearest = (end) => rail.reduce((best, holder) => (Math.abs(holderDepth(holder) - depth(end)) < Math.abs(holderDepth(best) - depth(end)) ? holder : best))
+  const [first, last] = [nearest(a), nearest(b)]
+  return first === last ? [at(first)] : [at(first), at(last)]
+}
+
+// The two ends of a stored cable as { deviceIndex, port }, with port undefined for one this page does not know.
+export const endsOf = (blueprint, cable) => [[cable.deviceIndexA, cable.portLocalPosA], [cable.deviceIndexB, cable.portLocalPosB]]
+  .map(([deviceIndex, position]) => ({ deviceIndex, port: blueprint.devices[deviceIndex] && portsOf(blueprint.devices[deviceIndex])[portIndex(blueprint.devices[deviceIndex], position)] }))
+
+// Give a cable a new route: 'straight', 'left' or 'right' (tidy, on that rail), or a list of holders.
+export function reroute(blueprint, cableIndex, route) {
+  const cable = blueprint.cables[cableIndex], [a, b] = endsOf(blueprint, cable)
+  const waypoints = Array.isArray(route) ? route.map(at) : route === 'straight' || !a.port || !b.port ? [] : tidyRoute(blueprint, a, b, route)
+  return { ...blueprint, cables: blueprint.cables.map((c, i) => (i === cableIndex ? { ...c, waypointRackLocalPos: waypoints } : c)) }
+}
+
+// Run a cable between two ports: each end is { deviceIndex, port }. `route` is the holders it passes, in order;
+// left out, the cable takes the tidy route. Throws with the reason when the ports cannot be joined.
+export function connect(blueprint, game, a, b, colour, route) {
   const reason = whyNot(blueprint, game, a, b)
   if (reason) throw new Error(reason)
   const plug = plugOf(blueprint, game, a.deviceIndex, a.port)
-  const cable = { deviceIndexA: a.deviceIndex, portLocalPosA: at(a.port), deviceIndexB: b.deviceIndex, portLocalPosB: at(b.port), color: colour ?? CABLE_COLOURS[plug], waypointRackLocalPos: [] }
+  const cable = { deviceIndexA: a.deviceIndex, portLocalPosA: at(a.port), deviceIndexB: b.deviceIndex, portLocalPosB: at(b.port), color: colour ?? CABLE_COLOURS[plug], waypointRackLocalPos: (route ?? tidyRoute(blueprint, a, b)).map(at) }
   return { ...blueprint, cables: [...blueprint.cables, cable] }
 }
 

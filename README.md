@@ -53,6 +53,7 @@ Build a 47U rack from the game's devices and keep it as a blueprint. In the game
 
 - Servers, switches, routers, firewalls, patch panels and storage, placed by rack position, with labels, HBA cards and disks
 - Every device shows its real ports. Fit SFP and QSFP modules, and run cables between ports of the same kind
+- The rack has its cable holders on both rails. Cables take a tidy route along a rail, or pass the holders you click
 - Drag a device to a free spot, or step it up and down past its neighbours. Modules and cables move with it
 - One click cables every server to a switch, and any rack in the planner opens here as a wired blueprint
 - The price the game would ask, from what it charged for three blueprints built in the game
@@ -184,7 +185,7 @@ Navigate to `http://localhost:3000/#/tools/my-tool`.
 | `Navbar` | `src/components/layout/Navbar.jsx` | Sticky navigation bar |
 | `Footer` | `src/components/layout/Footer.jsx` | Page footer with links |
 | `RackViewer` | `src/components/color-palette/RackViewer.jsx` | 3D rack/server/cable previews using React Three Fiber |
-| Port positions | `src/data/ports.json` | Where each device's ports sit, read from the running game through the datacenter-mcp bridge. A blueprint names a port by this position |
+| Port positions | `src/data/ports.json` | Where each device's ports and the rack's cable holders sit, read from the running game through the datacenter-mcp bridge. A blueprint names a port or a holder by this position |
 | Game data | `src/data/game.json` | What the planner knows about the game, read from its files. Refresh it after a game update with `npm run sync-game-data` (needs a checkout of [datacenter-mcp](https://github.com/WindingDuke77/datacenter-mcp) and the game installed) |
 | 3D models | `public/models/` | GLTF models for racks, servers, switches, patch panels, cables |
 | Customer icons | `public/customer-icons/` | PNG icons for 30+ in-game customers |

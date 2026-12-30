@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { catalogue, fits, newDevice } from './catalogue.js'
-import { cableAt, connect, disconnect, moduleAt, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot, wireServers } from './wiring.js'
+import { HOLDERS, cableAt, connect, disconnect, holderDepth, holderIndex, moduleAt, plugOf, portIndex, portsOf, removeDevice, reroute, setModule, step, tidyRoute, whyNot, wireServers } from './wiring.js'
 import { example, fromPlannerRack } from './share.js'
 import { plan } from '../rack-calculator/engine/plan.js'
 import { cleanBlueprint, listBlueprints } from './blueprintModel.js'
@@ -119,4 +119,25 @@ test('the example rack is the one proven in the game: 8 devices, 6 modules, 7 ca
   const b = example(game)
   assert.deepEqual([b.devices.length, b.sfps.length, b.cables.length], [8, 6, 7])
   assert.deepEqual(cleanBlueprint({ ...b, price: 0 }), { ...b, price: 0 })
+})
+
+test('cables route through the rack\'s holders the way the game stores it', () => {
+  // 22 holders a side, in two columns at 11 heights, spread between positions 3 and 39.
+  assert.deepEqual([HOLDERS.length, HOLDERS.filter((h) => h.side === 'left' && h.column === 0).length], [44, 11])
+  const depths = HOLDERS.filter((h) => h.side === 'left' && h.column === 0).map((h) => Math.round(holderDepth(h)))
+  assert.deepEqual([depths[0], depths.at(-1)], [3, 38])
+  // The blueprint routed in the game passes the left rail's inner holders: the lowest, then the fifth from the top.
+  const [routed] = listBlueprints(openSave(new Uint8Array(fs.readFileSync(new URL('../../lib/nrbf/fixtures/blueprint-routed.save', import.meta.url)))))
+  assert.deepEqual(routed.cables[0].waypointRackLocalPos.map((p) => { const h = HOLDERS[holderIndex(p)]; return [h.side, h.column, h.level] }), [['left', 0, 10], ['left', 0, 4]])
+
+  // A server at the top to a switch far below goes out to the rail and back; neighbours need no holder.
+  const devices = [pick('System X server 3U', 0), pick(game.switches.access.name, 3), pick(game.switches.access.name, 30)]
+  let b = { displayName: 'Route', price: 0, hasCustomColor: false, rackColor: { r: 0, g: 0, b: 0, a: 0 }, sfps: [], cables: [], devices }
+  assert.deepEqual(tidyRoute(b, end(b, 0, 0), end(b, 1, 0)), [])
+  b = connect(b, game, end(b, 0, 0), end(b, 2, 0))
+  const levels = b.cables[0].waypointRackLocalPos.map((p) => HOLDERS[holderIndex(p)]).map((h) => [h.side, h.level])
+  assert.deepEqual(levels, [['left', 0], ['left', 8]])
+  assert.deepEqual(reroute(b, 0, 'straight').cables[0].waypointRackLocalPos, [])
+  assert.ok(reroute(b, 0, 'right').cables[0].waypointRackLocalPos.every((p) => HOLDERS[holderIndex(p)].side === 'right'))
+  assert.deepEqual(cleanBlueprint(b), b)
 })
