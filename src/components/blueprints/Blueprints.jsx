@@ -7,12 +7,14 @@ import { FOCUS, INPUT, LABEL, PANEL, PRIMARY, QUIET, coins } from '../rack-calcu
 import { openSave, saveBytes, verify } from '../save-editor/saveModel.js'
 import { addBlueprint, cleanBlueprint, listBlueprints, removeBlueprint } from './blueprintModel.js'
 import { DISK_SLOTS, RACK_POSITIONS, catalogue, firstFree, fits, itemOf, newDevice, priceOf, usedU } from './catalogue.js'
+import { PLUGS, cableAt, connect, disconnect, moduleAt, modules, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot } from './wiring.js'
 
 const ITEMS = catalogue(game)
+const MODULES = modules(game)
 const GROUPS = [...new Set(ITEMS.map((item) => item.group))]
 const EMPTY = { displayName: 'My rack', hasCustomColor: false, rackColor: { r: 0, g: 0, b: 0, a: 0 }, devices: [], sfps: [], cables: [] }
 const STORED = 'dc-tools-blueprint'
-const ROW = 14 // pixels per rack position in the drawing
+const ROW = 20 // pixels per rack position in the drawing
 const MAX_FILE_BYTES = 64 * 1024 * 1024
 
 // A blueprint as it is shared and stored: the game's own fields, with the price the game would ask.
@@ -43,42 +45,88 @@ function Section({ title, children }) {
   )
 }
 
-function Rack({ devices, selected, onSelect, onMove }) {
-  const moving = selected >= 0 ? devices[selected] : null
+// Where things sit in the rack drawing. Across: a percentage of the drawing's width. Down: pixels.
+const FACE = [31, 98] // the strip of each device that shows its ports
+const HALF_WIDTH = 0.23 // metres from a device's middle to past its outermost port
+const PLUG_COLOURS = { rj45: '#93c5fd', fibre: '#86efac', qsfp: '#fde047', san: '#fdba74' }
+const PORT_WORDS = { rj45: 'copper port', sfp: 'SFP port', qsfp: 'QSFP port', fibre: 'fibre port', san: 'storage port' }
+
+const css = ({ r, g, b }) => `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)})`
+const toHex = ({ r, g, b }) => `#${[r, g, b].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`
+const fromHex = (hex) => ({ r: parseInt(hex.slice(1, 3), 16) / 255, g: parseInt(hex.slice(3, 5), 16) / 255, b: parseInt(hex.slice(5, 7), 16) / 255, a: 1 })
+const nameOf = (device) => itemOf(ITEMS, device)?.name ?? 'Unknown device'
+
+// A port's place in the drawing. Ports keep their order across the device; the rows of a device are spread over its height.
+function spot(device, port) {
+  const rows = [...new Set(portsOf(device).map((p) => p.y.toFixed(3)))].sort((a, b) => b - a)
+  return {
+    left: FACE[0] + (HALF_WIDTH - port.x) / (2 * HALF_WIDTH) * (FACE[1] - FACE[0]),
+    top: (device.positionIndex + (rows.indexOf(port.y.toFixed(3)) + 0.5) / rows.length * device.sizeInU) * ROW,
+  }
+}
+
+function Rack({ blueprint, sel, onSelect, onPort, onDrop }) {
+  const { devices } = blueprint
+  const box = useRef(null)
+  const grab = useRef(null) // the device being dragged and how far down it was taken hold of
+  const drop = (e) => {
+    e.preventDefault()
+    if (!grab.current) return
+    const top = Math.floor((e.clientY - box.current.getBoundingClientRect().top) / ROW) - grab.current.offset
+    onDrop(grab.current.index, top)
+    grab.current = null
+  }
   return (
-    <div className="relative mx-auto w-full max-w-xs rounded border border-gray-700 bg-gray-950" style={{ height: RACK_POSITIONS * ROW }}>
-      {Array.from({ length: RACK_POSITIONS }, (_, position) => {
-        const free = moving && fits(devices, position, moving.sizeInU, selected)
+    <div ref={box} onDragOver={(e) => e.preventDefault()} onDrop={drop}
+      className="relative mx-auto w-full max-w-2xl rounded border border-gray-700 bg-gray-950" style={{ height: RACK_POSITIONS * ROW }}>
+      {Array.from({ length: RACK_POSITIONS }, (_, position) => (
+        <div key={position} className="absolute inset-x-0 border-b border-gray-900 text-[10px] leading-none text-gray-600 tabular-nums pl-1 pt-0.5" style={{ top: position * ROW, height: ROW }}>
+          {(position + 1) % 5 === 0 || position === 0 ? position + 1 : ''}
+        </div>
+      ))}
+      {devices.map((device, index) => (
+        <button key={index} draggable onClick={() => onSelect(index)} aria-pressed={sel?.device === index && sel.port === undefined}
+          onDragStart={(e) => { grab.current = { index, offset: Math.floor((e.clientY - e.currentTarget.getBoundingClientRect().top) / ROW) }; e.dataTransfer.effectAllowed = 'move' }}
+          className={`absolute left-[5%] right-0 rounded-sm text-left cursor-grab ${sel?.device === index && sel.port === undefined ? 'ring-2 ring-white z-10' : ''} ${FOCUS}`}
+          style={{ top: device.positionIndex * ROW + 1, height: device.sizeInU * ROW - 2, background: itemOf(ITEMS, device)?.colour ?? '#6b7280' }}>
+          <span title={nameOf(device)} className="block w-[27%] px-1.5 text-[11px] leading-none font-medium text-gray-950 truncate">{device.label || nameOf(device)}</span>
+        </button>
+      ))}
+      <svg aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none z-20" viewBox={`0 0 100 ${RACK_POSITIONS * ROW}`} preserveAspectRatio="none">
+        {blueprint.cables.map((cable, index) => {
+          const ends = [[cable.deviceIndexA, cable.portLocalPosA], [cable.deviceIndexB, cable.portLocalPosB]].map(([d, at]) => {
+            const port = devices[d] && portsOf(devices[d])[portIndex(devices[d], at)]
+            return port ? spot(devices[d], port) : null
+          })
+          if (!ends[0] || !ends[1]) return null
+          const [a, b] = ends, bulge = 4 + Math.abs(a.top - b.top) / 40
+          return <path key={index} d={`M ${a.left} ${a.top} C ${a.left + bulge} ${a.top}, ${b.left + bulge} ${b.top}, ${b.left} ${b.top}`} fill="none"
+            stroke={css(cable.color)} strokeWidth={sel?.cable === index ? 4 : 2} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+        })}
+      </svg>
+      {devices.map((device, d) => portsOf(device).map((port, p) => {
+        const at = spot(device, port)
+        const plug = plugOf(blueprint, game, d, port), cable = cableAt(blueprint, d, port)
+        const chosen = sel?.device === d && sel.port === p
         return (
-          <div key={position} onClick={free ? () => onMove(position) : undefined}
-            className={`absolute inset-x-0 border-b border-gray-900 text-[10px] leading-none text-gray-600 tabular-nums pl-1 ${free ? 'cursor-pointer hover:bg-indigo-500/20' : ''}`}
-            style={{ top: position * ROW, height: ROW }}>
-            {(position + 1) % 5 === 0 || position === 0 ? position + 1 : ''}
-          </div>
+          <button key={`${d}:${p}`} onClick={() => onPort(d, p)} aria-pressed={chosen}
+            aria-label={`${nameOf(device)} at position ${device.positionIndex + 1}, port ${p + 1}, ${PORT_WORDS[port.type]}${plug ? '' : ', empty'}${cable >= 0 ? ', cabled' : ''}`}
+            className={`absolute z-30 w-[9px] h-[9px] -translate-x-1/2 -translate-y-1/2 rounded-[2px] border ${chosen ? 'border-white ring-2 ring-white' : 'border-gray-950'} ${FOCUS}`}
+            style={{ left: `${at.left}%`, top: at.top, background: plug ? PLUG_COLOURS[plug] : '#1f2937', boxShadow: cable >= 0 ? `0 0 0 2px ${css(blueprint.cables[cable].color)}` : undefined }} />
         )
-      })}
-      {devices.map((device, index) => {
-        const item = itemOf(ITEMS, device)
-        return (
-          <button key={index} onClick={() => onSelect(index === selected ? -1 : index)} aria-pressed={index === selected}
-            className={`absolute left-6 right-1 rounded-sm px-2 text-left text-[11px] leading-none font-medium text-gray-950 truncate ${index === selected ? 'ring-2 ring-white' : ''} ${FOCUS}`}
-            style={{ top: device.positionIndex * ROW + 1, height: device.sizeInU * ROW - 2, background: item?.colour ?? '#6b7280' }}>
-            {item?.name ?? 'Unknown device'}{device.label ? `: ${device.label}` : ''}
-          </button>
-        )
-      })}
+      }))}
     </div>
   )
 }
 
-function DevicePanel({ device, index, devices, onPatch, onMove, onRemove }) {
+function DevicePanel({ device, canStep, onPatch, onStep, onRemove }) {
   const item = itemOf(ITEMS, device)
   const disks = device.diskSlots?.filter((slot) => slot >= 0) ?? []
   const setDisks = (count, size) => onPatch({ diskSlots: Array.from({ length: DISK_SLOTS }, (_, slot) => (slot < count ? size : -1)) })
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-200">
-        <span className="font-medium text-gray-100">{item?.name ?? 'Unknown device'}</span>, {device.sizeInU}U, top at position {device.positionIndex + 1}
+        <span className="font-medium text-gray-100">{nameOf(device)}</span>, {device.sizeInU}U, top at position {device.positionIndex + 1}
       </p>
       <label className="block text-sm text-gray-200">
         Label
@@ -107,11 +155,56 @@ function DevicePanel({ device, index, devices, onPatch, onMove, onRemove }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => onMove(device.positionIndex - 1)} disabled={!fits(devices, device.positionIndex - 1, device.sizeInU, index)} className={`${QUIET} disabled:opacity-40`}>Move up</button>
-        <button onClick={() => onMove(device.positionIndex + 1)} disabled={!fits(devices, device.positionIndex + 1, device.sizeInU, index)} className={`${QUIET} disabled:opacity-40`}>Move down</button>
+        <button onClick={() => onStep(-1)} disabled={!canStep(-1)} className={`${QUIET} disabled:opacity-40`}>Move up</button>
+        <button onClick={() => onStep(1)} disabled={!canStep(1)} className={`${QUIET} disabled:opacity-40`}>Move down</button>
         <button onClick={onRemove} className={QUIET}>Remove</button>
       </div>
-      <p className="text-xs text-gray-400">With a device selected, click a free position in the rack to move it there.</p>
+      <p className="text-xs text-gray-400">Moving swaps places with a device in the way. You can also drag a device to a free spot. Its modules and cables go with it.</p>
+    </div>
+  )
+}
+
+function PortPanel({ blueprint, device, port, number, onModule }) {
+  const index = blueprint.devices.indexOf(device)
+  const plug = plugOf(blueprint, game, index, port), fitted = moduleAt(blueprint, index, port)
+  const cage = port.type === 'sfp' || port.type === 'qsfp'
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-gray-200"><span className="font-medium text-gray-100">{nameOf(device)}</span>, port {number}: {PORT_WORDS[port.type]}</p>
+      {cage && (
+        <label className="block text-sm text-gray-200">
+          Module in this port
+          <select value={fitted ? fitted.sfpType : ''} onChange={(e) => onModule(e.target.value === '' ? null : Number(e.target.value))} className={`${INPUT} w-full mt-1`}>
+            <option value="">None</option>
+            {MODULES.filter((m) => m.cage === port.type).map((m) => <option key={m.type} value={m.type}>{m.name}</option>)}
+          </select>
+        </label>
+      )}
+      <p className="text-sm text-gray-300">
+        {plug ? `Now click another ${PLUGS[plug].toLowerCase()} port to run a cable from here.` : 'A cable needs a module in this port first.'}
+      </p>
+    </div>
+  )
+}
+
+function CablePanel({ blueprint, index, onColour, onRemove }) {
+  const cable = blueprint.cables[index]
+  const end = (d, at) => {
+    const device = blueprint.devices[d]
+    if (!device) return 'a missing device'
+    const port = portIndex(device, at)
+    return `${nameOf(device)} at position ${device.positionIndex + 1}, ${port >= 0 ? `port ${port + 1}` : 'a port not drawn here'}`
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-gray-200">Cable from {end(cable.deviceIndexA, cable.portLocalPosA)} to {end(cable.deviceIndexB, cable.portLocalPosB)}.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm text-gray-200">
+          Colour
+          <input type="color" value={toHex(cable.color)} onChange={(e) => onColour(fromHex(e.target.value))} className={`w-10 h-8 rounded bg-transparent ${FOCUS}`} />
+        </label>
+        <button onClick={onRemove} className={QUIET}>Remove cable</button>
+      </div>
     </div>
   )
 }
@@ -204,7 +297,8 @@ function SavePanel({ blueprint, onEdit }) {
 export default function Blueprints() {
   const [params, setParams] = useSearchParams()
   const [blueprint, setBlueprint] = useState(() => (params.get('b') && decode(params.get('b'))) || stored() || EMPTY)
-  const [selected, setSelected] = useState(-1)
+  // What is selected: { device }, { device, port } or { cable }.
+  const [sel, setSel] = useState(null)
   const [message, setMessage] = useState('')
   const [copied, setCopied] = useState(false)
   const filePicker = useRef(null)
@@ -214,32 +308,55 @@ export default function Blueprints() {
   useEffect(() => { if (params.has('b')) setParams({}, { replace: true }) }, [params, setParams])
 
   const { devices } = blueprint
-  const extras = blueprint.sfps.length + blueprint.cables.length
-  // Modules and cables point at devices by their place in the list and at ports by position, so they cannot
-  // survive a change to the layout. Labels, HBA cards and disks leave them alone.
   // `next` works on the devices as they are when the change is applied, so two quick clicks do not undo each other.
-  const layout = (next) => setBlueprint((b) => { const changed = next(b.devices); return changed === b.devices ? b : { ...b, devices: changed, sfps: [], cables: [] } })
-  const patch = (index, changes) => setBlueprint((b) => ({ ...b, devices: b.devices.map((d, i) => (i === index ? { ...d, ...changes } : d)) }))
+  const layout = (next) => setBlueprint((b) => { const changed = next(b.devices); return changed === b.devices ? b : { ...b, devices: changed } })
+  const patch = (index, changes) => layout((now) => now.map((d, i) => (i === index ? { ...d, ...changes } : d)))
+  const say = (text) => setMessage(text)
 
   const add = (item) => {
-    const position = firstFree(devices, item.sizeU)
-    if (position < 0) return setMessage(`The rack has no room left for a ${item.sizeU}U device.`)
-    setMessage('')
+    if (firstFree(devices, item.sizeU) < 0) return say(`The rack has no room left for a ${item.sizeU}U device.`)
+    say('')
     layout((now) => { const at = firstFree(now, item.sizeU); return at < 0 ? now : [...now, newDevice(item, at)] })
-    setSelected(devices.length)
+    setSel({ device: devices.length })
   }
-  const move = (index, position) => layout((now) => (now[index] && fits(now, position, now[index].sizeInU, index) ? now.map((d, i) => (i === index ? { ...d, positionIndex: position } : d)) : now))
-  const remove = (index) => { layout((now) => now.filter((_, i) => i !== index)); setSelected(-1) }
-  const load = (next) => { setBlueprint(next); setSelected(-1); setMessage('') }
+  const dropAt = (index, position) => {
+    const top = Math.max(0, Math.min(RACK_POSITIONS - devices[index].sizeInU, position))
+    if (!fits(devices, top, devices[index].sizeInU, index)) return say('Another device is in the way there. Drop it on a free spot, or use Move up and Move down to swap places.')
+    say('')
+    layout((now) => now.map((d, i) => (i === index ? { ...d, positionIndex: top } : d)))
+    setSel({ device: index })
+  }
+  const remove = (index) => { setBlueprint((b) => removeDevice(b, index)); setSel(null) }
+  const load = (next) => { setBlueprint(next); setSel(null); say('') }
+
+  // A click on a port: pick its cable, finish a cable begun at the selected port, or select the port.
+  const clickPort = (d, p) => {
+    const here = { deviceIndex: d, port: portsOf(devices[d])[p] }
+    const cable = cableAt(blueprint, d, here.port)
+    if (cable >= 0) return setSel({ cable })
+    const from = sel?.port !== undefined && !(sel.device === d && sel.port === p) ? { deviceIndex: sel.device, port: portsOf(devices[sel.device])[sel.port] } : null
+    if (from && plugOf(blueprint, game, from.deviceIndex, from.port) && plugOf(blueprint, game, d, here.port)) {
+      const reason = whyNot(blueprint, game, from, here)
+      if (!reason) {
+        setBlueprint(connect(blueprint, game, from, here))
+        say('')
+        return setSel({ cable: blueprint.cables.length })
+      }
+      say(`${reason}.`)
+    }
+    setSel({ device: d, port: p })
+  }
 
   const share = () => navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}#/tools/blueprints?b=${encodeURIComponent(encode(blueprint))}`)
-    .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => setMessage('The link could not be copied. Download the blueprint file to share it.'))
+    .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => say('The link could not be copied. Download the blueprint file to share it.'))
   const openFile = (chosen) => {
     if (!chosen) return
-    if (chosen.size > 1024 * 1024) return setMessage(`${chosen.name} is too large to be a blueprint file.`)
-    chosen.text().then((text) => load(fromText(text))).catch((e) => setMessage(`${chosen.name} is not a blueprint file this page can read: ${e.message}`))
+    if (chosen.size > 1024 * 1024) return say(`${chosen.name} is too large to be a blueprint file.`)
+    chosen.text().then((text) => load(fromText(text))).catch((e) => say(`${chosen.name} is not a blueprint file this page can read: ${e.message}`))
   }
   const fileName = `${blueprint.displayName.trim().replace(/[^\w-]+/g, '_') || 'rack'}.blueprint.json`
+  const device = sel?.device !== undefined ? devices[sel.device] : null
+  const port = device && sel.port !== undefined ? portsOf(device)[sel.port] : null
 
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col [color-scheme:dark]">
@@ -248,12 +365,12 @@ export default function Blueprints() {
         <a href="#/" className={`text-sm text-gray-400 hover:text-gray-200 rounded ${FOCUS}`}>&larr; Back to tools</a>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1">Rack blueprints</h1>
         <p className="text-sm text-gray-400 mt-1 mb-6 max-w-3xl">
-          Build a rack, share it, and add it to a save. In the game a blueprint is a rack configuration from the Designer Room: it is sold in the shop and arrives as a finished rack.
+          Build a rack, wire it, share it, and add it to a save. In the game a blueprint is a rack configuration from the Designer Room: it is sold in the shop and arrives as a finished rack.
         </p>
 
         {message && <p role="alert" className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{message}</p>}
 
-        <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)_22rem] items-start">
+        <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)_19rem] items-start">
           <Section title="Devices">
             {GROUPS.map((group) => (
               <div key={group} className="mb-3 last:mb-0">
@@ -278,21 +395,34 @@ export default function Blueprints() {
               Name in the shop
               <input value={blueprint.displayName} onChange={(e) => setBlueprint((b) => ({ ...b, displayName: e.target.value.slice(0, 60) }))} className={`${INPUT} w-full mt-1`} />
             </label>
-            {extras > 0 && (
-              <p className="mb-3 text-sm text-amber-200">This blueprint came from the game with {blueprint.sfps.length} modules and {blueprint.cables.length} cables. Adding, moving or removing a device drops them; names, labels, HBA cards and disks do not.</p>
-            )}
-            <Rack devices={devices} selected={selected} onSelect={setSelected} onMove={(position) => move(selected, position)} />
+            <Rack blueprint={blueprint} sel={sel} onSelect={(index) => setSel(sel?.device === index && sel.port === undefined ? null : { device: index })} onPort={clickPort} onDrop={dropAt} />
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-gray-400">
+              {Object.entries(PLUGS).map(([plug, label]) => (
+                <li key={plug} className="flex items-center gap-1.5"><span aria-hidden="true" className="w-2.5 h-2.5 rounded-[2px]" style={{ background: PLUG_COLOURS[plug] }} />{label}</li>
+              ))}
+              <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-2.5 h-2.5 rounded-[2px] bg-gray-800 border border-gray-600" />Empty SFP or QSFP port</li>
+            </ul>
             <p className="text-sm text-gray-300 mt-3 tabular-nums">
-              {devices.length === 1 ? '1 device' : `${devices.length} devices`}, {usedU(devices)} of {RACK_POSITIONS}U used. In the shop it would cost {coins(priceOf(game, ITEMS, devices))} coins:
-              {' '}{game.building.designerRoom.configurationPriceFactor} times its servers, switches and disks. The rack, a storage box and HBA cards are not charged.
+              {devices.length === 1 ? '1 device' : `${devices.length} devices`}, {usedU(devices)} of {RACK_POSITIONS}U used, {blueprint.sfps.length} modules, {blueprint.cables.length} cables.
+              {' '}In the shop it would cost {coins(priceOf(game, ITEMS, devices))} coins: {game.building.designerRoom.configurationPriceFactor} times its servers, switches and disks.
+              {' '}The rack, a storage box, HBA cards, modules and cables are not charged.
             </p>
+            <p className="text-xs text-gray-400 mt-2">To wire it: click a port, then a second port of the same kind. An SFP or QSFP port needs a module first. Click a cabled port to recolour or remove its cable.</p>
           </Section>
 
           <div className="space-y-4">
-            <Section title="Selected device">
-              {selected >= 0 && devices[selected]
-                ? <DevicePanel device={devices[selected]} index={selected} devices={devices} onPatch={(changes) => patch(selected, changes)} onMove={(position) => move(selected, position)} onRemove={() => remove(selected)} />
-                : <p className="text-sm text-gray-400">Add a device from the list, or select one in the rack to label, move or remove it.</p>}
+            <Section title={sel?.cable !== undefined ? 'Selected cable' : port ? 'Selected port' : 'Selected device'}>
+              {sel?.cable !== undefined && blueprint.cables[sel.cable] ? (
+                <CablePanel blueprint={blueprint} index={sel.cable}
+                  onColour={(color) => setBlueprint((b) => ({ ...b, cables: b.cables.map((c, i) => (i === sel.cable ? { ...c, color } : c)) }))}
+                  onRemove={() => { setBlueprint((b) => disconnect(b, sel.cable)); setSel(null) }} />
+              ) : port ? (
+                <PortPanel blueprint={blueprint} device={device} port={port} number={sel.port + 1}
+                  onModule={(type) => { try { setBlueprint((b) => setModule(b, game, sel.device, port, type)); say('') } catch (e) { say(`${e.message}.`) } }} />
+              ) : device ? (
+                <DevicePanel device={device} canStep={(direction) => step(devices, sel.device, direction, RACK_POSITIONS) !== devices}
+                  onPatch={(changes) => patch(sel.device, changes)} onStep={(direction) => layout((now) => (now[sel.device] ? step(now, sel.device, direction, RACK_POSITIONS) : now))} onRemove={() => remove(sel.device)} />
+              ) : <p className="text-sm text-gray-400">Add a device from the list. Select a device to label, move or remove it, or a port to fit a module or run a cable.</p>}
             </Section>
 
             <Section title="Share">

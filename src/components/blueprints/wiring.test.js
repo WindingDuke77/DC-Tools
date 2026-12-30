@@ -1,0 +1,94 @@
+// Wiring rules, checked against the ports read from the game and the blueprint the game itself saved.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { catalogue, fits, newDevice } from './catalogue.js'
+import { cableAt, connect, disconnect, moduleAt, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot } from './wiring.js'
+import { cleanBlueprint, listBlueprints } from './blueprintModel.js'
+import { openSave } from '../save-editor/saveModel.js'
+
+const game = JSON.parse(fs.readFileSync(new URL('../../data/game.json', import.meta.url), 'utf8'))
+const items = catalogue(game)
+const pick = (name, position) => newDevice(items.find((item) => item.name === name), position)
+const rack = () => ({
+  displayName: 'Test', price: 0, hasCustomColor: false, rackColor: { r: 0, g: 0, b: 0, a: 0 }, sfps: [], cables: [],
+  devices: [pick('System X server 3U', 0), pick(game.switches.access.name, 3), pick(game.switches.sfp4.name, 4), pick(game.switches.aggregation.name, 5), pick(game.storage.box.name, 6), pick(game.storage.switch.name, 9)],
+})
+const end = (blueprint, deviceIndex, port) => ({ deviceIndex, port: portsOf(blueprint.devices[deviceIndex])[port] })
+
+test('every device in the catalogue has its ports, and they are where the game put them', () => {
+  for (const item of items) assert.ok(portsOf(item).length >= 2, item.name)
+  assert.deepEqual([portsOf(pick(game.switches.access.name, 0)).length, portsOf(pick(game.switches.core.name, 0)).length, portsOf(pick(game.patchPanels[0].name, 0)).length], [16, 32, 36])
+  // The blueprint saved by the game names the same ports: both modules and both cable ends are found.
+  const [saved] = listBlueprints(openSave(new Uint8Array(fs.readFileSync(new URL('../../lib/nrbf/fixtures/blueprint-sample.save', import.meta.url)))))
+  for (const s of saved.sfps) assert.ok(portIndex(saved.devices[s.deviceIndex], s.portLocalPos) >= 0)
+  const [cable] = saved.cables
+  assert.deepEqual([portIndex(saved.devices[cable.deviceIndexA], cable.portLocalPosA), portIndex(saved.devices[cable.deviceIndexB], cable.portLocalPosB)], [0, 0])
+})
+
+test('cables join matching ports only, and a cage needs a module first', () => {
+  let b = rack()
+  b = connect(b, game, end(b, 0, 0), end(b, 1, 0))
+  assert.equal(cableAt(b, 0, portsOf(b.devices[0])[0]), 0)
+  assert.equal(whyNot(b, game, end(b, 0, 0), end(b, 1, 1)), 'One of those ports already has a cable')
+  assert.equal(whyNot(b, game, end(b, 0, 1), end(b, 0, 1)), 'A cable needs two different ports')
+  assert.equal(whyNot(b, game, end(b, 0, 1), end(b, 2, 0)), 'Fit a module in the empty port first')
+  assert.throws(() => setModule(b, game, 2, portsOf(b.devices[2])[0], 3), /does not fit/)
+
+  // An RJ45 module makes the cage a copper port; a fibre one does not take copper.
+  b = setModule(b, game, 2, portsOf(b.devices[2])[0], 0)
+  assert.equal(plugOf(b, game, 2, portsOf(b.devices[2])[0]), 'rj45')
+  b = connect(b, game, end(b, 0, 1), end(b, 2, 0))
+  b = setModule(b, game, 2, portsOf(b.devices[2])[1], 1)
+  assert.equal(whyNot(b, game, end(b, 1, 5), end(b, 2, 1)), 'Copper does not plug into fibre')
+  // Swapping the module under a cable for another kind takes the cable out; the same kind keeps it.
+  assert.equal(setModule(b, game, 2, portsOf(b.devices[2])[0], 0).cables.length, 2)
+  assert.equal(setModule(b, game, 2, portsOf(b.devices[2])[0], 1).cables.length, 1)
+  assert.equal(setModule(b, game, 2, portsOf(b.devices[2])[0], null).sfps.length, 1)
+
+  // Fibre to fibre, four-lane to four-lane and storage to storage.
+  const sfp = portsOf(b.devices[3]).findIndex((p) => p.type === 'sfp'), qsfp = portsOf(b.devices[3]).findIndex((p) => p.type === 'qsfp')
+  b = setModule(b, game, 3, portsOf(b.devices[3])[sfp], 2)
+  b = connect(b, game, end(b, 2, 1), end(b, 3, sfp))
+  b = setModule(setModule(b, game, 3, portsOf(b.devices[3])[qsfp], 3), game, 3, portsOf(b.devices[3])[qsfp + 1], 3)
+  b = connect(b, game, end(b, 3, qsfp), end(b, 3, qsfp + 1))
+  b = connect(b, game, end(b, 4, 0), end(b, 5, 0))
+  assert.deepEqual([b.sfps.length, b.cables.length], [5, 5])
+  // What the page builds passes the save model's own check unchanged.
+  assert.deepEqual(cleanBlueprint(b), b)
+  assert.equal(disconnect(b, 0).cables.length, 4)
+})
+
+test('removing a device takes its modules and cables and renumbers the rest', () => {
+  let b = rack()
+  b = connect(b, game, end(b, 0, 0), end(b, 1, 0))
+  b = setModule(b, game, 2, portsOf(b.devices[2])[0], 0)
+  b = connect(b, game, end(b, 1, 1), end(b, 2, 0))
+  b = connect(b, game, end(b, 4, 0), end(b, 5, 0))
+  const out = removeDevice(b, 0)
+  assert.equal(out.devices.length, 5)
+  assert.deepEqual(out.cables.map((c) => [c.deviceIndexA, c.deviceIndexB]), [[0, 1], [3, 4]])
+  assert.deepEqual(out.sfps.map((s) => s.deviceIndex), [1])
+  assert.ok(moduleAt(out, 1, portsOf(out.devices[1])[0]))
+  assert.deepEqual(cleanBlueprint(out), out)
+})
+
+test('a device steps through its neighbours and stops at the ends of the rack', () => {
+  const devices = [pick('System X server 3U', 0), pick(game.switches.access.name, 3), pick('RISC server 7U', 6)]
+  const tops = (list) => list.map((d) => d.positionIndex)
+  // Down past the 1U switch: the two trade places.
+  assert.deepEqual(tops(step(devices, 0, 1, 47)), [1, 0, 6])
+  // The switch moves into the gap, then swaps with the 7U server below it.
+  const gap = step(devices, 1, 1, 47)
+  assert.deepEqual(tops(gap), [0, 4, 6])
+  const past = step(step(gap, 1, 1, 47), 1, 1, 47)
+  assert.deepEqual(tops(past), [0, 12, 5])
+  assert.equal(step(devices, 0, -1, 47), devices)
+  assert.equal(step([pick('RISC server 7U', 40)], 0, 1, 47)[0].positionIndex, 40)
+  // Nothing ever overlaps or leaves the rack on the way.
+  let list = devices
+  for (let n = 0; n < 60; n++) {
+    list = step(list, n % 3, n % 5 < 3 ? 1 : -1, 47)
+    list.forEach((d, i) => assert.ok(fits(list, d.positionIndex, d.sizeInU, i), `step ${n}`))
+  }
+})

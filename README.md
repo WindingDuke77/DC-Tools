@@ -52,9 +52,11 @@ Open a Data Center `.save` file, change it, and download the result. The editor 
 Build a 47U rack from the game's devices and keep it as a blueprint. In the game a blueprint is a rack configuration from the Designer Room: the shop sells it and it arrives as a finished rack.
 
 - Servers, switches, routers, firewalls, patch panels and storage, placed by rack position, with labels, HBA cards and disks
+- Every device shows its real ports. Fit SFP and QSFP modules, and run cables between ports of the same kind
+- Drag a device to a free spot, or step it up and down past its neighbours. Modules and cables move with it
 - The price the game would ask, from what it charged for three blueprints built in the game
 - Share a blueprint as a link or a file
-- Add blueprints to a save, or pull the ones you built in the game out of a save to share them. Blueprints made in the game keep their modules and cables
+- Add blueprints to a save, or pull the ones you built in the game out of a save to share them
 
 ## Tech Stack
 
@@ -181,6 +183,7 @@ Navigate to `http://localhost:3000/#/tools/my-tool`.
 | `Navbar` | `src/components/layout/Navbar.jsx` | Sticky navigation bar |
 | `Footer` | `src/components/layout/Footer.jsx` | Page footer with links |
 | `RackViewer` | `src/components/color-palette/RackViewer.jsx` | 3D rack/server/cable previews using React Three Fiber |
+| Port positions | `src/data/ports.json` | Where each device's ports sit, read from the running game through the datacenter-mcp bridge. A blueprint names a port by this position |
 | Game data | `src/data/game.json` | What the planner knows about the game, read from its files. Refresh it after a game update with `npm run sync-game-data` (needs a checkout of [datacenter-mcp](https://github.com/WindingDuke77/datacenter-mcp) and the game installed) |
 | 3D models | `public/models/` | GLTF models for racks, servers, switches, patch panels, cables |
 | Customer icons | `public/customer-icons/` | PNG icons for 30+ in-game customers |
