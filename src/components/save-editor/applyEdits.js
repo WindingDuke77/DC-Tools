@@ -4,7 +4,7 @@ import * as save from './saveModel.js'
 
 export const NO_EDITS = {
   coins: '', xp: '', reputation: '', wallPrice: '', saveName: '',
-  unlockAll: 'keep', unlocks: {}, walls: 'keep', wallAreas: {}, commandLevel: '', autoClearWarnings: 'keep',
+  unlockAll: 'keep', unlocks: {}, walls: 'keep', wallAreas: {}, commandLevel: '', autoRepairMode: '', autoClearWarnings: 'keep',
   repairAll: false, powerOnAll: false, resetTimers: false, resolveRequests: false, clearTutorials: false,
 }
 
@@ -31,6 +31,7 @@ export function applyEdits(original, edits, wallUids, areas = []) {
   for (const area of areas) if (['open', 'close'].includes(edits.wallAreas[area.name])) run(save.setWallRange(model, wallUids, area, edits.wallAreas[area.name] === 'open'))
   const centre = {
     ...(edits.commandLevel !== '' ? { level: Number(edits.commandLevel) } : {}),
+    ...(edits.autoRepairMode !== '' ? { autoRepairMode: Number(edits.autoRepairMode) } : {}),
     ...(edits.autoClearWarnings !== 'keep' ? { autoClearWarnings: edits.autoClearWarnings === 'on' } : {}),
   }
   if (Object.keys(centre).length) run(save.setCommandCentre(model, centre))

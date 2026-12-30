@@ -23,6 +23,58 @@ const UNLOCK_NAMES = (() => {
   return names
 })()
 
+// How far each "send a technician" setting reaches, and the command centre level the game asks for it.
+const REPAIR_MODES = [
+  { value: -1, level: 0, label: 'Off' },
+  { value: 1, level: 1, label: 'When a device breaks' },
+  { value: 2, level: 2, label: 'Also 4 hours before a device wears out' },
+  { value: 3, level: 3, label: 'Also 2 hours before a device wears out' },
+]
+
+function CommandCentre({ now, edits, set }) {
+  const { reputation, levels } = game.commandCentre
+  const level = edits.commandLevel === '' ? now.level : Number(edits.commandLevel)
+  const mode = REPAIR_MODES.find((m) => m.value === (edits.autoRepairMode === '' ? now.autoRepairMode : Number(edits.autoRepairMode)))
+  const describe = (l) => `Level ${l.level}: ${l.operators} operators, ${l.costPerHour.toLocaleString('en-GB')} coins an hour`
+  const select = `${INPUT} w-full mt-1`
+  return (
+    <>
+      <p className="text-sm text-gray-300 mb-3">
+        Operators who send technicians for you, so you do not have to. In the game it opens at {reputation.toLocaleString('en-GB')} reputation
+        and each level costs XP once ({levels.map((l) => l.xp.toLocaleString('en-GB')).join(', ')}). Setting the level here skips the XP, but the hourly cost still applies.
+      </p>
+      <div className="grid sm:grid-cols-3 gap-3">
+        <label className="block text-sm text-gray-200">
+          Level
+          <select value={edits.commandLevel} onChange={(e) => set({ commandLevel: e.target.value })} className={select}>
+            <option value="">Leave at level {now.level}</option>
+            <option value={0}>Level 0: closed, no cost</option>
+            {levels.map((l) => <option key={l.level} value={l.level}>{describe(l)}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm text-gray-200">
+          Send a technician
+          <select value={edits.autoRepairMode} onChange={(e) => set({ autoRepairMode: e.target.value })} className={select}>
+            <option value="">Leave as it is{mode ? ` (${mode.label.toLowerCase()})` : ''}</option>
+            {REPAIR_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}{m.level > 1 ? `, level ${m.level}` : ''}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm text-gray-200">
+          Clear warnings by itself
+          <select value={edits.autoClearWarnings} onChange={(e) => set({ autoClearWarnings: e.target.value })} className={select}>
+            <option value="keep">Leave {now.autoClearWarnings ? 'on' : 'off'}</option>
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+      </div>
+      {mode && mode.level > level && (
+        <p className="text-sm text-amber-300 mt-3">Problem: "{mode.label}" needs command centre level {mode.level}, and the level is set to {level}.</p>
+      )}
+    </>
+  )
+}
+
 // The largest save seen so far is under 5 MB; anything far beyond that is not one and is not read into memory.
 const MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -163,23 +215,7 @@ function Editor({ file, onClose }) {
 
         <Section title="Command centre">
           {info.commandCentre ? (
-            <div className="grid sm:grid-cols-2 gap-3">
-              <label className="block text-sm text-gray-200">
-                Command centre level
-                <select value={edits.commandLevel} onChange={(e) => set({ commandLevel: e.target.value })} className={`${INPUT} w-full mt-1`}>
-                  <option value="">Now {info.commandCentre.level}</option>
-                  {[0, 1, 2, 3].map((level) => <option key={level} value={level}>{level}</option>)}
-                </select>
-              </label>
-              <label className="block text-sm text-gray-200">
-                Clear warnings automatically
-                <select value={edits.autoClearWarnings} onChange={(e) => set({ autoClearWarnings: e.target.value })} className={`${INPUT} w-full mt-1`}>
-                  <option value="keep">Now {info.commandCentre.autoClearWarnings ? 'on' : 'off'}</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
-                </select>
-              </label>
-            </div>
+            <CommandCentre now={info.commandCentre} edits={edits} set={set} />
           ) : <p className="text-sm text-gray-400">This save is from before the command centre existed.</p>}
         </Section>
 

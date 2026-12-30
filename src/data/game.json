@@ -1177,6 +1177,29 @@
   "dataReductionRatio": 2.5,
   "gbitPerTB": 1
  },
+ "commandCentre": {
+  "reputation": 1000,
+  "levels": [
+   {
+    "level": 1,
+    "operators": 2,
+    "xp": 3000,
+    "costPerHour": 8000
+   },
+   {
+    "level": 2,
+    "operators": 5,
+    "xp": 5000,
+    "costPerHour": 12000
+   },
+   {
+    "level": 3,
+    "operators": 8,
+    "xp": 10000,
+    "costPerHour": 20000
+   }
+  ]
+ },
  "serviceRequests": {
   "reward": 10000,
   "incomePenaltyPerOpen": 0.25,
