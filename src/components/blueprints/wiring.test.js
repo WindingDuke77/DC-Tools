@@ -3,7 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { catalogue, fits, newDevice } from './catalogue.js'
-import { cableAt, connect, disconnect, moduleAt, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot } from './wiring.js'
+import { cableAt, connect, disconnect, moduleAt, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot, wireServers } from './wiring.js'
+import { fromPlannerRack } from './share.js'
+import { plan } from '../rack-calculator/engine/plan.js'
 import { cleanBlueprint, listBlueprints } from './blueprintModel.js'
 import { openSave } from '../save-editor/saveModel.js'
 
@@ -91,4 +93,24 @@ test('a device steps through its neighbours and stops at the ends of the rack', 
     list = step(list, n % 3, n % 5 < 3 ? 1 : -1, 47)
     list.forEach((d, i) => assert.ok(fits(list, d.positionIndex, d.sizeInU, i), `step ${n}`))
   }
+})
+
+test('servers are cabled to the nearest switch with a free port, once', () => {
+  const devices = [pick(game.switches.access.name, 0), ...Array.from({ length: 5 }, (_, i) => pick('System X server 3U', 1 + i * 3)), pick(game.switches.sfp4.name, 16)]
+  let b = { displayName: 'Auto', price: 0, hasCustomColor: false, rackColor: { r: 0, g: 0, b: 0, a: 0 }, sfps: [], cables: [], devices }
+  // The 4 x SFP switch has no module, so only the 16-port switch can take copper.
+  const first = wireServers(b, game)
+  assert.deepEqual([first.run, first.left, first.blueprint.cables.length], [5, 0, 5])
+  assert.ok(first.blueprint.cables.every((c) => c.deviceIndexB === 0))
+  assert.deepEqual(wireServers(first.blueprint, game).run, 0)
+  // With no switch at all, every server is left over.
+  b = { ...b, devices: devices.slice(1, 4) }
+  assert.deepEqual([wireServers(b, game).run, wireServers(b, game).left], [0, 3])
+})
+
+test('the first customer\'s planner rack becomes a wired blueprint: one switch, eight servers, eight cables', () => {
+  const [rack] = plan(game, { customers: [{ id: 0 }] }).racks
+  const b = fromPlannerRack(game, rack, 'Bermuda rack')
+  assert.deepEqual([b.devices.length, b.devices[0].kind, b.cables.length, b.sfps.length], [9, 1, 8, 0])
+  assert.deepEqual(cleanBlueprint({ ...b, price: 0 }), { ...b, price: 0 })
 })

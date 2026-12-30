@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SERVER_LABELS } from '../engine/plan.js'
-import { DEVICE_COLOURS, FOCUS, PANEL, SERVER_COLOURS, coins } from '../ui.js'
+import { DEVICE_COLOURS, FOCUS, PANEL, QUIET, SERVER_COLOURS, coins } from '../ui.js'
+import { encode, fromPlannerRack } from '../../blueprints/share.js'
 
 const DEVICE_NAMES = { access: 'Access switch', aggregation: 'Aggregation switch', core: 'Core switch', router: 'Router', firewall: 'Firewall', storageBox: 'Storage box', storageSwitch: 'Storage switch' }
 
@@ -57,6 +58,7 @@ export default function RacksTab({ result, game }) {
       <section className={`${PANEL} p-4`}>
         <h3 className="text-base font-semibold text-gray-100">Rack {Math.min(open, result.racks.length - 1) + 1}: {rack.label}</h3>
         <p className="text-sm text-gray-400 mb-3 tabular-nums">{rack.usedU} of {rackU}U used</p>
+        <a href={`#/tools/blueprints?b=${encodeURIComponent(encode(game, fromPlannerRack(game, rack, `${rack.label} rack`)))}`} className={`${QUIET} inline-block mb-3`}>Open as a blueprint</a>
         <ul className="space-y-1.5">
           {[...counts.values()].map((slot) => (
             <li key={slot.label} className="flex items-center gap-2.5 text-sm text-gray-200">

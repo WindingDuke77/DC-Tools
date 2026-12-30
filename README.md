@@ -54,6 +54,7 @@ Build a 47U rack from the game's devices and keep it as a blueprint. In the game
 - Servers, switches, routers, firewalls, patch panels and storage, placed by rack position, with labels, HBA cards and disks
 - Every device shows its real ports. Fit SFP and QSFP modules, and run cables between ports of the same kind
 - Drag a device to a free spot, or step it up and down past its neighbours. Modules and cables move with it
+- One click cables every server to a switch, and any rack in the planner opens here as a wired blueprint
 - The price the game would ask, from what it charged for three blueprints built in the game
 - Share a blueprint as a link or a file
 - Add blueprints to a save, or pull the ones you built in the game out of a save to share them

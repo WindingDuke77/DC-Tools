@@ -7,7 +7,8 @@ import { FOCUS, INPUT, LABEL, PANEL, PRIMARY, QUIET, coins } from '../rack-calcu
 import { openSave, saveBytes, verify } from '../save-editor/saveModel.js'
 import { addBlueprint, cleanBlueprint, listBlueprints, removeBlueprint } from './blueprintModel.js'
 import { DISK_SLOTS, RACK_POSITIONS, catalogue, firstFree, fits, itemOf, newDevice, priceOf, usedU } from './catalogue.js'
-import { PLUGS, cableAt, connect, disconnect, moduleAt, modules, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot } from './wiring.js'
+import { PLUGS, cableAt, connect, disconnect, moduleAt, modules, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot, wireServers } from './wiring.js'
+import * as shared from './share.js'
 
 const ITEMS = catalogue(game)
 const MODULES = modules(game)
@@ -17,9 +18,8 @@ const STORED = 'dc-tools-blueprint'
 const ROW = 20 // pixels per rack position in the drawing
 const MAX_FILE_BYTES = 64 * 1024 * 1024
 
-// A blueprint as it is shared and stored: the game's own fields, with the price the game would ask.
-const complete = (blueprint) => ({ ...blueprint, price: priceOf(game, ITEMS, blueprint.devices) })
-const encode = (blueprint) => btoa(unescape(encodeURIComponent(JSON.stringify(complete(blueprint)))))
+const complete = (blueprint) => shared.complete(game, blueprint)
+const encode = (blueprint) => shared.encode(game, blueprint)
 // Anything from a link, a file or the browser's storage is untrusted: it goes through the model's own check.
 // The page keeps a blueprint without its price and save id: the price is worked out, and a save gives its own id.
 const bare = (blueprint) => Object.fromEntries(Object.entries(blueprint).filter(([key]) => key !== 'price' && key !== 'templateId'))
@@ -408,6 +408,30 @@ export default function Blueprints() {
               {' '}The rack, a storage box, HBA cards, modules and cables are not charged.
             </p>
             <p className="text-xs text-gray-400 mt-2">To wire it: click a port, then a second port of the same kind. An SFP or QSFP port needs a module first. Click a cabled port to recolour or remove its cable.</p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button disabled={!devices.some((d) => d.kind === 0)} className={`${QUIET} disabled:opacity-40`} onClick={() => {
+                const { blueprint: wired, run, left } = wireServers(blueprint, game)
+                setBlueprint(wired)
+                say(`Ran ${run === 1 ? '1 cable' : `${run} cables`} from servers to switches.${left ? ` ${left === 1 ? '1 server has' : `${left} servers have`} no switch with a free copper port.` : ''}`)
+              }}>Cable servers to switches</button>
+              <button disabled={!blueprint.cables.length} className={`${QUIET} disabled:opacity-40`} onClick={() => { setBlueprint((b) => ({ ...b, cables: [] })); setSel(null) }}>Remove all cables</button>
+            </div>
+            {blueprint.cables.length > 0 && (
+              <details className="mt-3">
+                <summary className={`text-sm text-gray-200 cursor-pointer rounded ${FOCUS}`}>Cables ({blueprint.cables.length})</summary>
+                <ul className="mt-2 divide-y divide-gray-800 border border-gray-800 rounded-lg">
+                  {blueprint.cables.map((cable, index) => (
+                    <li key={index} className="flex items-center gap-2 px-3 py-1.5">
+                      <span aria-hidden="true" className="w-3 h-3 rounded-sm shrink-0" style={{ background: css(cable.color) }} />
+                      <button onClick={() => setSel({ cable: index })} className={`min-w-0 flex-1 text-left text-sm text-gray-200 truncate rounded ${FOCUS}`}>
+                        {[[cable.deviceIndexA, cable.portLocalPosA], [cable.deviceIndexB, cable.portLocalPosB]].map(([d, at]) => (devices[d] ? `${nameOf(devices[d])} ${devices[d].positionIndex + 1}, port ${portIndex(devices[d], at) + 1}` : 'missing device')).join(' to ')}
+                      </button>
+                      <button onClick={() => { setBlueprint((b) => disconnect(b, index)); setSel(null) }} aria-label={`Remove cable ${index + 1}`} className={`text-xs font-medium text-gray-400 hover:text-red-300 px-1.5 py-1 rounded ${FOCUS}`}>Remove</button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </Section>
 
           <div className="space-y-4">

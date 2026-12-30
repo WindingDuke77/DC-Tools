@@ -96,3 +96,21 @@ export function step(devices, index, direction, positions) {
     ? devices.map((d, n) => (n === index ? { ...d, positionIndex: neighbour.positionIndex } : n === other ? { ...d, positionIndex: neighbour.positionIndex + device.sizeInU } : d))
     : devices.map((d, n) => (n === other ? { ...d, positionIndex: device.positionIndex } : n === index ? { ...d, positionIndex: device.positionIndex + neighbour.sizeInU } : d))
 }
+
+// Cable every server that has no cable yet to a switch in the rack: its first copper port goes to the nearest
+// switch with a copper port free. Returns { blueprint, run, left }: cables run, and servers left without one.
+export function wireServers(blueprint, game) {
+  let next = blueprint, run = 0, left = 0
+  const free = (d) => portsOf(next.devices[d]).find((port) => plugOf(next, game, d, port) === 'rj45' && cableAt(next, d, port) < 0)
+  const cabled = (d) => portsOf(next.devices[d]).some((port) => cableAt(next, d, port) >= 0)
+  const indexes = (kind) => next.devices.map((device, index) => (device.kind === kind ? index : -1)).filter((index) => index >= 0)
+  for (const server of indexes(0).sort((a, b) => next.devices[a].positionIndex - next.devices[b].positionIndex)) {
+    if (cabled(server)) continue
+    const from = free(server)
+    const target = indexes(1).filter(free).sort((a, b) => Math.abs(next.devices[a].positionIndex - next.devices[server].positionIndex) - Math.abs(next.devices[b].positionIndex - next.devices[server].positionIndex))[0]
+    if (!from || target === undefined) { left++; continue }
+    next = connect(next, game, { deviceIndex: server, port: from }, { deviceIndex: target, port: free(target) })
+    run++
+  }
+  return { blueprint: next, run, left }
+}
