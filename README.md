@@ -42,10 +42,19 @@ Open a Data Center `.save` file, change it, and download the result. The editor 
 - Coins, XP, reputation, wall price and the save name
 - Shop items one by one or all at once
 - Walls all at once, or the ground floor, the second floor and the DMZ on their own
-- Command centre settings
+- Command centre: the level, when technicians are sent, and clearing warnings
 - Repair broken devices, switch devices on, reset customer downtime timers, clear tutorial objectives
 - Before the download it reads its own output back and lists every value that differs from your file
 - Runs in your browser. The save is never uploaded
+
+### Rack Blueprints
+
+Build a 47U rack from the game's devices and keep it as a blueprint. In the game a blueprint is a rack configuration from the Designer Room: the shop sells it and it arrives as a finished rack.
+
+- Servers, switches, routers, firewalls, patch panels and storage, placed by rack position, with labels, HBA cards and disks
+- The price the game would ask, from what it charged for three blueprints built in the game
+- Share a blueprint as a link or a file
+- Add blueprints to a save, or pull the ones you built in the game out of a save to share them. Blueprints made in the game keep their modules and cables
 
 ## Tech Stack
 

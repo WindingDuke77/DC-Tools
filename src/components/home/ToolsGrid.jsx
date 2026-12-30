@@ -36,6 +36,12 @@ const tools = [
     icon: '💾',
     link: '#/tools/save-editor',
   },
+  {
+    title: 'Rack Blueprints',
+    description: 'Build a rack, share it as a link or a file, and add it to a save as a rack configuration.',
+    icon: '📐',
+    link: '#/tools/blueprints',
+  },
 ]
 
 export default function ToolsGrid() {

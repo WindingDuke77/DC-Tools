@@ -8,10 +8,12 @@ import process from 'node:process'
 import { Buffer } from 'node:buffer'
 import {
   read, write, root, classOf, has, get, set, setString, items, listItems, dictEntries, values, setValues,
-  setPrimitiveArray, objectsOf, objectsByClass, plain,
+  setPrimitiveArray, objectsOf, objectsByClass, plain, create, setListItems, drop,
 } from './nrbf.js'
 
 const baseSave = new Uint8Array(fs.readFileSync(new URL('./fixtures/base-pre-1.2.save', import.meta.url)))
+// A new game saved by the game with two rack blueprints in it.
+const sampleSave = new Uint8Array(fs.readFileSync(new URL('./fixtures/blueprint-sample.save', import.meta.url)))
 // The game's own saves, when this machine has them. They are only ever read.
 const savesDir = process.env.DATACENTER_SAVES ?? path.join(os.homedir(), 'AppData', 'LocalLow', 'Waseku', 'Data Center', 'saves')
 
@@ -167,6 +169,109 @@ test('plain refuses a save whose objects are shared so often that walking them w
 test('an ArrayBuffer is accepted as well as bytes', () => {
   const copy = baseSave.slice()
   assert.deepEqual(write(read(copy.buffer)), baseSave)
+})
+
+// ---- Adding and removing objects ----
+
+// What the game's saves keep to beyond what read() checks: ids differ even with their sign left out, every
+// reference has its record, and a library is declared once, before the first class or array that names it.
+function sound(model) {
+  const ids = new Set(), libraries = new Set(), names = new Set(), metas = new Set()
+  let records = 0
+  const claim = (id) => { assert.ok(!ids.has(Math.abs(id)), `id ${id} is used twice`); ids.add(Math.abs(id)) }
+  const known = (library, what) => assert.ok(library === null || libraries.has(library), `${what} names library ${library} before it is declared`)
+  const walk = (holder) => {
+    for (const record of holder) {
+      if (!record?.t) continue
+      for (const library of record.libs ?? []) {
+        claim(library.id)
+        assert.ok(!names.has(library.name), `${library.name} is declared twice`)
+        libraries.add(library.id)
+        names.add(library.name)
+      }
+      if (record.t === 'ref') assert.ok(model.byId.has(record.id), `a reference to ${record.id}, which is not there`)
+      else if (record.id !== undefined) { claim(record.id); records++ }
+      if (record.t === 'obj' && !metas.has(record.meta)) {
+        metas.add(record.meta)
+        known(record.meta.lib, record.meta.name)
+        for (const member of record.meta.members) if (member.kind === 4) known(member.detail.lib, `${record.meta.name}.${member.name}`)
+      }
+      if (record.t === 'barr' && record.kind === 4) known(record.detail.lib, `array ${record.id}`)
+      walk(record.vals ?? record.items ?? [])
+    }
+  }
+  walk(model.records)
+  assert.equal(model.byId.size, records)
+  assert.ok(Math.max(...ids) <= model.lastId, 'lastId is not the highest id')
+}
+
+const blueprints = (model) => get(model, root(model), 'rackTemplates')
+
+test('the fixtures are sound, and new ids start above the structs, whose ids are negative', () => {
+  for (const bytes of [handBuilt, baseSave, sampleSave]) sound(read(bytes))
+  assert.ok([...read(baseSave).byId.keys()].some((id) => -id > 125))
+  assert.equal(read(baseSave).lastId, 179)
+})
+
+test('create makes an object from plain data, with classes and libraries taken from another save', () => {
+  const donor = read(sampleSave), model = read(handBuilt)
+  const wanted = plain(donor, listItems(donor, blueprints(donor))[0])
+  // Text, and a List of structs with items: the sample has neither in a blueprint.
+  wanted.devices[0].label = 'Core'
+  wanted.cables[0].waypointRackLocalPos = [{ x: 0.5, y: -0.25, z: 2 }, { x: 1, y: 1, z: 1 }]
+  const made = create(model, donor, 'RackTemplate', wanted)
+  assert.deepEqual(plain(model, made), wanted)
+  const bytes = write(model), again = read(bytes)
+  sound(again)
+  assert.deepEqual(write(again), bytes)
+  assert.deepEqual(plain(again, again.byId.get(made.id)), wanted)
+  // Nothing refers to the new object yet, and the donor is only read.
+  assert.deepEqual(plain(again, root(again)), plain(read(handBuilt), root(read(handBuilt))))
+  assert.deepEqual(write(donor), sampleSave)
+  // The stream now declares the classes and both libraries, so a second object adds neither (sound checks the libraries).
+  create(again, donor, 'RackTemplateSFP', wanted.sfps[0])
+  const twice = write(again)
+  sound(read(twice))
+  assert.equal(new TextDecoder('latin1').decode(twice).split('\x0fRackTemplateSFP\x03').length - 1, 1)
+
+  assert.throws(() => create(model, donor, 'Nope', {}), /holds no object of class Nope/)
+  assert.throws(() => create(model, donor, 'RackTemplateSFP', { ...wanted.sfps[0], sfpType: 1.5 }), /RackTemplateSFP\.sfpType must be a whole number/)
+  assert.throws(() => create(model, donor, 'RackTemplateSFP', { ...wanted.sfps[0], portLocalPos: null }), /portLocalPos must be an object/)
+  assert.throws(() => create(model, donor, 'RackTemplate', { ...wanted, devices: 5 }), /RackTemplate\.devices must be a list/)
+  assert.throws(() => create(model, donor, 'UnityEngine.Vector3', { x: 0, y: 0, z: 0 }), /not null or a struct/)
+  // A refused value leaves nothing in the stream.
+  assert.deepEqual(write(model), bytes)
+})
+
+test('setListItems and drop take an object out of a List and out of the stream', () => {
+  const model = read(sampleSave), [first, second] = listItems(model, blueprints(model))
+  // The second blueprint is made to use the name stored inside the first, as two objects sharing one text do.
+  second.vals[1] = { t: 'ref', id: first.vals[1].id }
+  setListItems(model, blueprints(model), [second])
+  drop(model, first)
+  const bytes = write(model), again = read(bytes)
+  sound(again)
+  assert.deepEqual(write(again), bytes)
+  assert.deepEqual(listItems(again, blueprints(again)).map((left) => plain(again, left).displayName), ['Sample full rack'])
+  assert.deepEqual([get(again, blueprints(again), '_size'), get(again, blueprints(again), '_version')], [1, 3])
+  // Not only out of reach: the first blueprint's records are gone.
+  assert.equal([...again.byId.values()].filter((record) => classOf(record) === 'RackTemplateDevice').length, 5)
+  assert.ok(bytes.length < sampleSave.length - 500)
+  // An object that is still referred to stays, with all it holds.
+  drop(again, listItems(again, blueprints(again))[0])
+  assert.deepEqual(write(again), bytes)
+})
+
+test('a List that shares its empty array with another gets an array of its own', () => {
+  const model = read(sampleSave), [one, other] = objectsOf(model, 'RackTemplateCable').map((cable) => get(model, cable, 'waypointRackLocalPos'))
+  const shared = get(model, one, '_items')
+  assert.equal(get(model, other, '_items'), shared)
+  setListItems(model, one, [])
+  assert.notEqual(get(model, one, '_items'), shared)
+  assert.equal(get(model, other, '_items'), shared)
+  sound(read(write(model)))
+  assert.throws(() => setListItems(model, get(model, root(model), 'playerData'), []), /is not a List/)
+  assert.throws(() => setListItems(model, get(model, get(model, root(model), 'playerData'), 'activeObjectives'), []), /is not a List of objects/)
 })
 
 // ---- Input that is not a save ----

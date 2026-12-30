@@ -5,7 +5,8 @@
 // The model is { header, records, byId, lastId }:
 //   records  the top-level records in stored order, the last one being { t: 'end' }
 //   byId     object id -> record, for every record that has an id
-//   lastId   the highest id in use, so that new records get fresh ones
+//   lastId   the highest id in use, so that new records get fresh ones. A struct stored inside its owner has a
+//            negative id from the same counter, and no save uses one number with both signs, so the sign is left out
 // Records, by their kind t:
 //   obj    { id, meta: { name, sys, lib, members: [{ name, kind, detail }] }, vals }
 //          a class instance. vals[k] is a plain value where member k is a primitive, otherwise a record, or SKIPPED
@@ -69,7 +70,7 @@ export function read(input) {
   const need = (n) => { if (!(n >= 0) || p + n > bytes.length) fail('the file ends early') }
   const u8 = () => { need(1); return bytes[p++] }
   const i32 = () => { need(4); p += 4; return view.getInt32(p - 4, true) }
-  const id = () => { const value = i32(); if (value > lastId) lastId = value; return value }
+  const id = () => { const value = i32(); if (Math.abs(value) > lastId) lastId = Math.abs(value); return value }
   const count = (what) => { const n = i32(); if (n < 0) fail(`${what} is negative`); return n }
   const text = (length) => {
     need(length)
@@ -300,7 +301,8 @@ export function write(model) {
 
 export const root = (model) => model.byId.get(model.header.rootId)
 export const classOf = (record) => (record?.t === 'obj' ? record.meta.name : null)
-export const isList = (record) => classOf(record)?.startsWith('System.Collections.Generic.List`1') ?? false
+const LIST = 'System.Collections.Generic.List`1'
+export const isList = (record) => classOf(record)?.startsWith(LIST) ?? false
 export const isDictionary = (record) => classOf(record)?.startsWith('System.Collections.Generic.Dictionary`2') ?? false
 export const has = (object, name) => object.meta.members.some((member) => member.name === name)
 
@@ -405,8 +407,9 @@ export function setValues(array, list) {
   array.raw = rawBytes
 }
 
-function addRecord(model, record) {
-  record.id = ++model.lastId
+// sign is -1 for a struct stored inside its owner.
+function addRecord(model, record, sign = 1) {
+  record.id = sign * ++model.lastId
   model.byId.set(record.id, record)
   return record
 }
@@ -443,6 +446,11 @@ function* slots(holder) {
   }
 }
 
+// The places that refer to the record with this id, as [holder array, index], in stored order.
+function* refsTo(model, id) {
+  for (const slot of slots(model.records)) if (slot[0][slot[1]].t === 'ref' && slot[0][slot[1]].id === id) yield slot
+}
+
 // Sets a string member, which may be null. Strings are shared: a string is stored once and other members refer to
 // it, so only this member is changed, never the text the others see.
 export function setString(model, object, name, text) {
@@ -454,14 +462,164 @@ export function setString(model, object, name, text) {
   if (current.t !== 'null' && typeof resolve(model, current) !== 'string') throw new Error(`${object.meta.name}.${name} does not hold text`)
   const fresh = { t: 'str', v: text }
   if (current.t === 'str') {
-    let sharer
-    for (const slot of slots(model.records)) if (slot[0][slot[1]].t === 'ref' && slot[0][slot[1]].id === current.id) { sharer = slot; break }
+    const [sharer] = refsTo(model, current.id)
     if (!sharer) { current.v = text; return }
     // Other members refer to the string stored here: the first of them takes it over, text unchanged.
     sharer[0][sharer[1]] = current
   }
   if (current.libs) { fresh.libs = current.libs; delete current.libs }
   object.vals[k] = addRecord(model, fresh)
+}
+
+// ---- Adding and removing objects ----
+
+// Class name -> the first object of it in stored order, and library id -> name, for the whole stream.
+function census(model) {
+  const classes = new Map(), libraries = new Map()
+  for (const [holder, k] of slots(model.records)) {
+    const record = holder[k]
+    for (const library of record.libs ?? []) libraries.set(library.id, library.name)
+    if (record.t === 'obj' && !classes.has(record.meta.name)) classes.set(record.meta.name, record)
+  }
+  return { classes, libraries }
+}
+
+// Makes an object of a class from plain data, the reverse of plain(): a number or true/false for a primitive,
+// text, null, an array for a List or an array, an object by member name for a class or a struct. The class and
+// the classes of its members are taken from `donor`, another model that holds an object of each: a class this
+// model already declares keeps that declaration, the others are declared as the donor has them, with the
+// libraries this model lacks. Objects are stored the way the game's saves have them: each on its own with a
+// reference where it is used, a struct inside its owner. The new records go at the end of the stream and the
+// object is returned; nothing refers to it until the caller stores it somewhere (see setListItems).
+// A value of the wrong type throws. That may leave ids used up, which changes nothing that is written.
+export function create(model, donor, className, value) {
+  const ours = census(model), theirs = census(donor)
+  const libraryIds = new Map([...ours.libraries].map(([id, name]) => [name, id]))
+  const metas = new Map(), added = [], libs = []
+
+  const library = (theirId) => {
+    if (theirId === null) return null
+    const name = theirs.libraries.get(theirId)
+    if (name === undefined) throw new Error(`The donor save uses library ${theirId}, which it does not declare`)
+    if (!libraryIds.has(name)) {
+      libraryIds.set(name, ++model.lastId)
+      libs.push({ id: model.lastId, name })
+    }
+    return libraryIds.get(name)
+  }
+
+  const declared = (name) => {
+    if (metas.has(name)) return metas.get(name)
+    const theirMeta = theirs.classes.get(name)?.meta, ourMeta = ours.classes.get(name)?.meta
+    if (!theirMeta) throw new Error(`The donor save holds no object of class ${name}`)
+    const meta = ourMeta && ours.libraries.get(ourMeta.lib) === theirs.libraries.get(theirMeta.lib) ? ourMeta : {
+      name, sys: theirMeta.sys, lib: library(theirMeta.lib),
+      members: theirMeta.members.map((member) => ({ ...member, detail: member.kind === 4 ? { name: member.detail.name, lib: library(member.detail.lib) } : member.detail })),
+    }
+    metas.set(name, meta)
+    return meta
+  }
+
+  const store = (record) => { added.push(addRecord(model, record)); return { t: 'ref', id: record.id } }
+
+  // What a member or array element of this type stores for `data`.
+  function make(kind, detail, data, what) {
+    const wrong = (expected) => { throw new Error(`${what} must be ${expected}`) }
+    if (kind === 0) return checked(detail, data, what)
+    const name = kind === 3 ? detail : kind === 4 ? detail.name : ''
+    const struct = theirs.classes.get(name)?.id < 0
+    if (data === null && !struct) return { t: 'null' }
+    if (kind === 1) return typeof data === 'string' ? addRecord(model, { t: 'str', v: data }) : wrong('text or null')
+    if (kind === 7 && FIXED[detail]) {
+      const array = { t: 'parr', pt: detail }
+      setValues(array, Array.isArray(data) ? data : wrong('a list of numbers or null'))
+      return store(array)
+    }
+    if (!name) throw new Error(`${what} is of a type this editor cannot make`)
+    if (kind === 4 && name.endsWith('[]')) {
+      if (!Array.isArray(data)) wrong('a list')
+      const element = { name: name.slice(0, -2), lib: detail.lib }
+      const items = data.map((item, k) => make(4, element, item, `${what}[${k}]`))
+      return store({ t: 'barr', shape: 0, lens: [data.length], lows: null, kind: 4, detail: element, items })
+    }
+    const list = name.startsWith(LIST)
+    if (list ? !Array.isArray(data) : data === null || typeof data !== 'object' || Array.isArray(data)) wrong(list ? 'a list' : 'an object')
+    const fields = list ? { _items: data, _size: data.length, _version: data.length } : data
+    const object = { t: 'obj', meta: declared(name), vals: [] }
+    const stored = struct ? addRecord(model, object, -1) : store(object)
+    object.vals = object.meta.members.map((member) => make(member.kind, member.detail, fields[member.name], `${what}.${member.name}`))
+    return stored
+  }
+
+  const made = make(4, { name: className }, value, className)
+  if (made.t !== 'ref') throw new Error(`${className} must be an object of a class, not null or a struct`)
+  // The object was stored before its members, so it is the first new record: a new library declared in front of it
+  // comes before every record that uses it.
+  if (libs.length) added[0].libs = libs
+  model.records.splice(-1, 0, ...added)
+  return model.byId.get(made.id)
+}
+
+// Replaces what a List of objects holds with the given object records of this model, each stored on its own in
+// the stream, as create() leaves them. The List's array is written at exactly that length, as .NET has it for a
+// List made from a collection. An object left out stays in the stream: see drop.
+export function setListItems(model, list, records) {
+  if (!isList(list)) throw new Error(`${classOf(list) ?? 'This value'} is not a List`)
+  const k = memberIndex(list, '_items'), own = list.vals[k]
+  let array = resolve(model, own)
+  if (own.t !== 'ref' || array?.t !== 'barr' || !array.items || array.lens.length !== 1 || array.items.some((item) => item.t === 'obj')) {
+    throw new Error(`${classOf(list)} is not a List of objects`)
+  }
+  // Empty Lists of one type share a single empty array, so a shared array is left to the others.
+  if ([...refsTo(model, array.id)].length > 1) {
+    array = addRecord(model, { ...array })
+    delete array.libs
+    model.records.splice(-1, 0, array)
+    list.vals[k] = { t: 'ref', id: array.id }
+  }
+  array.lens = [records.length]
+  array.items = records.map((record) => ({ t: 'ref', id: record.id }))
+  set(list, '_size', records.length)
+  set(list, '_version', (get(model, list, '_version') + 1) | 0)
+}
+
+// Takes an object that nothing refers to any more out of the stream, with every record only it led to. A record
+// that others refer to stays. A library declared in front of a removed record moves to the record after it.
+export function drop(model, record) {
+  const reach = (from) => {
+    const seen = new Set(), stack = [...from]
+    while (stack.length) {
+      const value = stack.pop()
+      if (!value?.t || seen.has(value)) continue
+      seen.add(value)
+      if (value.t === 'ref') stack.push(model.byId.get(value.id))
+      for (const child of value.vals ?? value.items ?? []) stack.push(child)
+    }
+    return seen
+  }
+  // The root counts as kept even when the object leads back to it.
+  const gone = reach([record]), kept = reach([root(model), ...model.records.filter((top) => !gone.has(top))])
+  const removed = new Set(model.records.filter((top) => gone.has(top) && !kept.has(top)))
+  // Text is stored where it is first used, so text inside a removed record may be in use elsewhere.
+  const shared = [...slots([...removed])].map(([holder, k]) => holder[k]).filter((inner) => kept.has(inner))
+  // shortcut: only text is moved out of a removed record. The game never stores a shared object inside another.
+  if (shared.some((inner) => inner.t !== 'str')) throw new Error('A record to remove holds an object that others refer to')
+  let libs = []
+  model.records = model.records.filter((top) => {
+    if (!removed.has(top)) {
+      if (libs.length) top.libs = [...libs, ...(top.libs ?? [])]
+      libs = []
+      return true
+    }
+    for (const [holder, k] of slots([top])) {
+      const inner = holder[k]
+      if (inner.libs) { libs.push(...inner.libs); delete inner.libs }
+      if (inner.id !== undefined && inner.t !== 'ref' && !kept.has(inner)) model.byId.delete(inner.id)
+    }
+    return false
+  })
+  // As in setString: the first place that refers to the text takes it over.
+  for (const text of shared) { const [[holder, k]] = refsTo(model, text.id); holder[k] = text }
 }
 
 // Class name -> the objects of it that the save's root reaches, in stored order. A List's spare capacity is left
