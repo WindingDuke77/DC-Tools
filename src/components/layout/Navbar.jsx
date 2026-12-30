@@ -21,12 +21,6 @@ export default function Navbar() {
             GitHub
           </a>
           <a
-            href="#/gallery"
-            className="hover:text-gray-100 transition-colors"
-          >
-            Gallery
-          </a>
-          <a
             href="#/contributors"
             className="hover:text-gray-100 transition-colors"
           >

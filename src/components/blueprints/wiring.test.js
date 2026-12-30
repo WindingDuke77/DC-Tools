@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { catalogue, fits, newDevice } from './catalogue.js'
-import { HOLDERS, cableAt, connect, disconnect, holderDepth, holderIndex, moduleAt, plugOf, portIndex, portsOf, removeDevice, reroute, setModule, step, tidyRoute, whyNot, wireServers } from './wiring.js'
+import { HOLDERS, cableAt, connect, disconnect, holderDepth, holderIndex, moduleAt, plugOf, portDepth, portIndex, portRows, portsOf, removeDevice, reroute, setModule, sharedPlug, step, tidyRoute, whyNot, wireServers } from './wiring.js'
 import { example, fromPlannerRack } from './share.js'
 import { plan } from '../rack-calculator/engine/plan.js'
 import { cleanBlueprint, listBlueprints } from './blueprintModel.js'
@@ -28,13 +28,12 @@ test('every device in the catalogue has its ports, and they are where the game p
   assert.deepEqual([portIndex(saved.devices[cable.deviceIndexA], cable.portLocalPosA), portIndex(saved.devices[cable.deviceIndexB], cable.portLocalPosB)], [0, 0])
 })
 
-test('cables join matching ports only, and a cage needs a module first', () => {
+test('cables join matching ports only', () => {
   let b = rack()
   b = connect(b, game, end(b, 0, 0), end(b, 1, 0))
   assert.equal(cableAt(b, 0, portsOf(b.devices[0])[0]), 0)
   assert.equal(whyNot(b, game, end(b, 0, 0), end(b, 1, 1)), 'One of those ports already has a cable')
   assert.equal(whyNot(b, game, end(b, 0, 1), end(b, 0, 1)), 'A cable needs two different ports')
-  assert.equal(whyNot(b, game, end(b, 0, 1), end(b, 2, 0)), 'Fit a module in the empty port first')
   assert.throws(() => setModule(b, game, 2, portsOf(b.devices[2])[0], 3), /does not fit/)
 
   // An RJ45 module makes the cage a copper port; a fibre one does not take copper.
@@ -140,4 +139,32 @@ test('cables route through the rack\'s holders the way the game stores it', () =
   assert.deepEqual(reroute(b, 0, 'straight').cables[0].waypointRackLocalPos, [])
   assert.ok(reroute(b, 0, 'right').cables[0].waypointRackLocalPos.every((p) => HOLDERS[holderIndex(p)].side === 'right'))
   assert.deepEqual(cleanBlueprint(b), b)
+})
+
+test('a cable fits the module an empty cage needs', () => {
+  let b = rack()
+  const sfp = portsOf(b.devices[3]).findIndex((port) => port.type === 'sfp'), qsfp = portsOf(b.devices[3]).findIndex((port) => port.type === 'qsfp')
+  // Copper into an empty cage: an RJ45 module. Cage to cage: fibre at both ends. QSFP cages take their own module.
+  assert.equal(sharedPlug(b, game, end(b, 0, 1), end(b, 2, 0)), 'rj45')
+  b = connect(b, game, end(b, 0, 1), end(b, 2, 0))
+  assert.equal(moduleAt(b, 2, portsOf(b.devices[2])[0]).sfpType, game.modules.sfpRj45.itemId)
+  b = connect(b, game, end(b, 2, 1), end(b, 3, sfp))
+  assert.deepEqual([moduleAt(b, 2, portsOf(b.devices[2])[1]).sfpType, moduleAt(b, 3, portsOf(b.devices[3])[sfp]).sfpType], [game.modules.sfpFiber10.itemId, game.modules.sfpFiber10.itemId])
+  b = connect(b, game, end(b, 3, qsfp), end(b, 3, qsfp + 1))
+  assert.deepEqual([b.sfps.length, b.cables.length], [5, 3])
+  // A cage that already holds a module keeps it, and decides what the other end gets.
+  b = setModule(b, game, 2, portsOf(b.devices[2])[2], game.modules.sfpFiber25.itemId)
+  b = connect(b, game, end(b, 2, 2), end(b, 3, sfp + 1))
+  assert.equal(moduleAt(b, 2, portsOf(b.devices[2])[2]).sfpType, game.modules.sfpFiber25.itemId)
+  assert.equal(whyNot(b, game, end(b, 2, 3), end(b, 3, qsfp + 2)), 'An SFP port does not plug into a QSFP port')
+  assert.equal(whyNot(b, game, end(b, 0, 0), end(b, 3, qsfp + 2)), 'Copper does not plug into a QSFP port')
+})
+
+test('no device draws more than two rows of ports to a position', () => {
+  // The SFP and QSFP cages of one switch sit a few millimetres apart in height, and still count as one row.
+  for (const item of items) {
+    const device = newDevice(item, 0)
+    assert.ok(portRows(device) <= 2 * device.sizeInU, item.name)
+    for (const port of portsOf(device)) assert.ok(portDepth(device, port) > 0 && portDepth(device, port) < device.sizeInU, item.name)
+  }
 })

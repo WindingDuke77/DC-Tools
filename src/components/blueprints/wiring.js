@@ -48,14 +48,25 @@ export function setModule(blueprint, game, deviceIndex, port, type) {
   return { ...blueprint, sfps, cables }
 }
 
+// The plugs a port can offer a cable: the one it has, or for an empty cage those of the modules that fit it.
+const plugsOf = (blueprint, game, end) => {
+  const plug = plugOf(blueprint, game, end.deviceIndex, end.port)
+  return plug ? [plug] : modules(game).filter((m) => m.cage === end.port.type).map((m) => m.plug)
+}
+// The plug a cable between two ports would use, or null when they cannot be joined. An empty cage takes whatever
+// the other end needs; two empty cages take fibre, the usual link between switches.
+export function sharedPlug(blueprint, game, a, b) {
+  const [as, bs] = [a, b].map((end) => plugsOf(blueprint, game, end))
+  return ['fibre', 'qsfp', 'rj45', 'san'].find((plug) => as.includes(plug) && bs.includes(plug)) ?? null
+}
+
 // Why a cable cannot join these two ports, in words, or null when it can.
 export function whyNot(blueprint, game, a, b) {
   if (a.deviceIndex === b.deviceIndex && near(a.port, b.port)) return 'A cable needs two different ports'
-  const [plugA, plugB] = [a, b].map((end) => plugOf(blueprint, game, end.deviceIndex, end.port))
-  if (!plugA || !plugB) return 'Fit a module in the empty port first'
-  if (plugA !== plugB) return `${PLUGS[plugA]} does not plug into ${PLUGS[plugB].toLowerCase()}`
   if (cableAt(blueprint, a.deviceIndex, a.port) >= 0 || cableAt(blueprint, b.deviceIndex, b.port) >= 0) return 'One of those ports already has a cable'
-  return null
+  if (sharedPlug(blueprint, game, a, b)) return null
+  const word = (end) => { const plug = plugOf(blueprint, game, end.deviceIndex, end.port); return plug ? PLUGS[plug] : end.port.type === 'qsfp' ? 'A QSFP port' : 'An SFP port' }
+  return `${word(a)} does not plug into ${word(b).toLowerCase().replace('qsfp', 'QSFP').replace('sfp', 'SFP')}`
 }
 
 // The cable holders on the rack's two rails: [{ side, column, level, x, y, z }], level 0 the highest. A cable is
@@ -65,9 +76,13 @@ export const holderIndex = (position) => HOLDERS.findIndex((holder) => near(hold
 
 // How far down the rack something is, in positions from the top (0 to 47, with fractions).
 export const holderDepth = (holder) => 46.5 - (holder.y - data.rack.bottomY) / data.rack.stepY
+// The rows of ports on a device, as the height of each, top first. Ports within a few millimetres of each other
+// are one row: an SFP cage and the QSFP cage beside it sit at slightly different heights.
+const rowsOf = (device) => portsOf(device).map((p) => p.y).sort((a, b) => b - a).filter((y, i, all) => i === 0 || all[i - 1] - y > 0.005)
+export const portRows = (device) => rowsOf(device).length
 export function portDepth(device, port) {
-  const rows = [...new Set(portsOf(device).map((p) => p.y.toFixed(3)))].sort((a, b) => b - a)
-  return device.positionIndex + (rows.indexOf(port.y.toFixed(3)) + 0.5) / rows.length * device.sizeInU
+  const rows = rowsOf(device)
+  return device.positionIndex + (rows.findLastIndex((y) => y >= port.y - 1e-6) + 0.5) / rows.length * device.sizeInU
 }
 
 // A tidy route for a cable between two ports: out to the rail on the side the first port is on, along it, and
@@ -94,11 +109,15 @@ export function reroute(blueprint, cableIndex, route) {
 }
 
 // Run a cable between two ports: each end is { deviceIndex, port }. `route` is the holders it passes, in order;
-// left out, the cable takes the tidy route. Throws with the reason when the ports cannot be joined.
+// left out, the cable takes the tidy route. An empty cage at either end gets the module the cable needs.
+// Throws with the reason when the ports cannot be joined.
 export function connect(blueprint, game, a, b, colour, route) {
   const reason = whyNot(blueprint, game, a, b)
   if (reason) throw new Error(reason)
-  const plug = plugOf(blueprint, game, a.deviceIndex, a.port)
+  const plug = sharedPlug(blueprint, game, a, b)
+  for (const end of [a, b]) {
+    if (!plugOf(blueprint, game, end.deviceIndex, end.port)) blueprint = setModule(blueprint, game, end.deviceIndex, end.port, modules(game).find((m) => m.cage === end.port.type && m.plug === plug).type)
+  }
   const cable = { deviceIndexA: a.deviceIndex, portLocalPosA: at(a.port), deviceIndexB: b.deviceIndex, portLocalPosB: at(b.port), color: colour ?? CABLE_COLOURS[plug], waypointRackLocalPos: (route ?? tidyRoute(blueprint, a, b)).map(at) }
   return { ...blueprint, cables: [...blueprint.cables, cable] }
 }
