@@ -447,6 +447,12 @@ export default function Blueprints() {
                 <DevicePanel device={device} canStep={(direction) => step(devices, sel.device, direction, RACK_POSITIONS) !== devices}
                   onPatch={(changes) => patch(sel.device, changes)} onStep={(direction) => layout((now) => (now[sel.device] ? step(now, sel.device, direction, RACK_POSITIONS) : now))} onRemove={() => remove(sel.device)} />
               ) : <p className="text-sm text-gray-400">Add a device from the list. Select a device to label, move or remove it, or a port to fit a module or run a cable.</p>}
+              {!devices.length && (
+                <div className="mt-3">
+                  <button onClick={() => load(shared.example(game))} className={PRIMARY}>Load an example rack</button>
+                  <p className="text-xs text-gray-400 mt-2">One of each kind of device, module and cable, to try the page with.</p>
+                </div>
+              )}
             </Section>
 
             <Section title="Share">
@@ -456,6 +462,7 @@ export default function Blueprints() {
                 <button disabled={!devices.length} onClick={() => download(JSON.stringify(complete(blueprint), null, 2), fileName, 'application/json')} className={`${QUIET} disabled:opacity-40`}>Download file</button>
                 <button onClick={() => filePicker.current.click()} className={QUIET}>Open a file</button>
                 <button disabled={!devices.length} onClick={() => load(EMPTY)} className={`${QUIET} disabled:opacity-40`}>Start over</button>
+                <button onClick={() => load(shared.example(game))} className={QUIET}>Example</button>
               </div>
             </Section>
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { catalogue, fits, newDevice } from './catalogue.js'
 import { cableAt, connect, disconnect, moduleAt, plugOf, portIndex, portsOf, removeDevice, setModule, step, whyNot, wireServers } from './wiring.js'
-import { fromPlannerRack } from './share.js'
+import { example, fromPlannerRack } from './share.js'
 import { plan } from '../rack-calculator/engine/plan.js'
 import { cleanBlueprint, listBlueprints } from './blueprintModel.js'
 import { openSave } from '../save-editor/saveModel.js'
@@ -112,5 +112,11 @@ test('the first customer\'s planner rack becomes a wired blueprint: one switch, 
   const [rack] = plan(game, { customers: [{ id: 0 }] }).racks
   const b = fromPlannerRack(game, rack, 'Bermuda rack')
   assert.deepEqual([b.devices.length, b.devices[0].kind, b.cables.length, b.sfps.length], [9, 1, 8, 0])
+  assert.deepEqual(cleanBlueprint({ ...b, price: 0 }), { ...b, price: 0 })
+})
+
+test('the example rack is the one proven in the game: 8 devices, 6 modules, 7 cables', () => {
+  const b = example(game)
+  assert.deepEqual([b.devices.length, b.sfps.length, b.cables.length], [8, 6, 7])
   assert.deepEqual(cleanBlueprint({ ...b, price: 0 }), { ...b, price: 0 })
 })
