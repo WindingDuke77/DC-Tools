@@ -1,1 +1,12 @@
 @import "tailwindcss";
+
+/* Tailwind 4 leaves buttons with the arrow cursor. Anything that can be pressed shows the hand. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  summary,
+  label:has(input[type="checkbox"]),
+  select {
+    cursor: pointer;
+  }
+}

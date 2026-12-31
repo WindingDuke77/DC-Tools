@@ -57,12 +57,32 @@ const drivesIn = (device) => device.diskSlots?.filter((slot) => slot >= 0).lengt
 
 // Where something is drawn: left in percent of the width, top in rack positions. share() turns positions into CSS.
 const share = (positions) => `${positions / RACK_POSITIONS * 100}%`
-const portSpot = (device, port) => ({ left: FACE[0] + (HALF_WIDTH - port.x) / (2 * HALF_WIDTH) * (FACE[1] - FACE[0]), top: portDepth(device, port) })
+// Where each port of a device is drawn, as { at: [{ left, top }] in the order of portsOf, pitch }: pitch is how
+// far apart the nearest two ports in a row are, in percent of the width. Ports sit where the game has them,
+// unless `flat`: then a device's rows of ports are drawn as one row through its middle, each top and bottom
+// pair side by side, so that every port of a 1U switch is a whole position tall and easy to hit.
+const layouts = [new WeakMap(), new WeakMap()] // as the game has them, and flat
+function layoutOf(device, flat) {
+  const known = layouts[Number(flat)].get(device)
+  if (known) return known
+  const ports = portsOf(device), width = FACE[1] - FACE[0]
+  let at = ports.map((port) => ({ left: FACE[0] + (HALF_WIDTH - port.x) / (2 * HALF_WIDTH) * width, top: portDepth(device, port) }))
+  if (flat) {
+    // Left to right as the game has them, the upper port of a pair first.
+    const order = ports.map((_, index) => index).sort((a, b) => Math.round((ports[b].x - ports[a].x) * 1000) || ports[b].y - ports[a].y)
+    const step = Math.min(width / ports.length, 3), start = FACE[0] + (width - step * ports.length) / 2
+    order.forEach((index, slot) => { at[index] = { left: start + (slot + 0.5) * step, top: device.positionIndex + device.sizeInU / 2 } })
+  }
+  const pitch = Math.min(width, ...at.flatMap((a, i) => at.slice(i + 1).filter((b) => Math.abs(b.top - a.top) < 0.01).map((b) => Math.abs(b.left - a.left))))
+  const made = { flat, at, pitch }
+  layouts[Number(flat)].set(device, made)
+  return made
+}
 const holderSpot = (holder) => ({ left: RAIL[holder.side][holder.column], top: holderDepth(holder) })
 
 // The line a cable draws: through its holders when it has any, in a gentle curve when it has none.
-function cablePath(blueprint, cable) {
-  const [a, b] = endsOf(blueprint, cable).map((end) => (end.port ? portSpot(blueprint.devices[end.deviceIndex], end.port) : null))
+function cablePath(blueprint, cable, spot) {
+  const [a, b] = endsOf(blueprint, cable).map((end) => (end.port ? spot(blueprint.devices[end.deviceIndex], end.port) : null))
   if (!a || !b) return null
   const via = cable.waypointRackLocalPos.map((p) => HOLDERS[holderIndex(p)]).filter(Boolean).map(holderSpot)
   // Out of the port level with it, round the corner onto the rail, along the holders, and back in the same way.
@@ -106,6 +126,22 @@ function Rack({ blueprint, sel, pending, route, onDevice, onPort, onStart, onHol
   const began = useRef(false) // that press began a cable: the click it ends in is not a second click
   const dragged = useRef(false) // the press ended on something else: the click that follows is not a click
   const rowHeight = () => box.current.getBoundingClientRect().height / RACK_POSITIONS
+  // The size of the drawing decides how each device shows its ports: whichever way makes them larger.
+  const [size, setSize] = useState(null) // { width, row } in pixels
+  useEffect(() => {
+    const el = box.current, watch = new ResizeObserver(() => { const r = el.getBoundingClientRect(); setSize({ width: r.width, row: r.height / RACK_POSITIONS }) })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  const layout = (device) => {
+    const rows = portRows(device)
+    if (!size || rows <= device.sizeInU) return layoutOf(device, false)
+    // The smaller side of a port, in pixels, for a layout that shows this many rows.
+    const port = (made, shown) => Math.min(made.pitch / 100 * size.width, size.row * device.sizeInU / shown)
+    const [real, flat] = [layoutOf(device, false), layoutOf(device, true)]
+    return port(flat, 1) > port(real, rows) ? flat : real
+  }
+  const spot = (device, port) => layout(device).at[portsOf(device).indexOf(port)]
   const drop = (e) => {
     e.preventDefault()
     if (!grab.current) return
@@ -162,7 +198,7 @@ function Rack({ blueprint, sel, pending, route, onDevice, onPort, onStart, onHol
 
           <svg aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none z-20" viewBox={VIEW} preserveAspectRatio="none">
             {blueprint.cables.map((cable, index) => {
-              const d = cablePath(blueprint, cable)
+              const d = cablePath(blueprint, cable, spot)
               if (!d) return null
               return (
                 <g key={index} fill="none" strokeLinecap="round" strokeLinejoin="round" opacity={pending ? 0.35 : 1}>
@@ -184,7 +220,7 @@ function Rack({ blueprint, sel, pending, route, onDevice, onPort, onStart, onHol
             </div>
           ))}
 
-          {pending && <Preview box={box} from={portSpot(devices[pending.deviceIndex], pending.port)} via={route.map((index) => holderSpot(HOLDERS[index]))} />}
+          {pending && <Preview box={box} from={spot(devices[pending.deviceIndex], pending.port)} via={route.map((index) => holderSpot(HOLDERS[index]))} />}
 
           {HOLDERS.map((holder, index) => {
             const at = holderSpot(holder), cable = passing.get(index)
@@ -192,27 +228,28 @@ function Rack({ blueprint, sel, pending, route, onDevice, onPort, onStart, onHol
             return (
               <button key={index} data-holder={index} onClick={() => onHolder(index)} aria-pressed={Boolean(picked)}
                 aria-label={`Cable holder, ${holder.side} rail, ${holder.column ? 'outer' : 'inner'} column, number ${holder.level + 1} from the top${cable !== undefined ? ', in use' : ''}`}
-                className={`absolute z-30 w-[10px] h-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full border hover:scale-150 transition-transform ${picked ? 'border-white ring-2 ring-indigo-400' : pending || selected ? 'border-indigo-300' : 'border-gray-500 hover:border-gray-200'} ${FOCUS}`}
+                className={`absolute z-30 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border hover:scale-150 transition-transform ${picked ? 'border-white ring-2 ring-indigo-400' : pending || selected ? 'border-indigo-300' : 'border-gray-500 hover:border-gray-200'} ${FOCUS}`}
                 style={{ left: `${at.left}%`, top: share(at.top), background: cable !== undefined ? css(blueprint.cables[cable].color) : '#111827' }} />
             )
           })}
 
           {devices.map((device, d) => {
             const ports = portsOf(device)
-            // A port is as tall as its row on the device allows, so two rows fit a device one position high.
-            const height = `min(10px, calc(${share(device.sizeInU / portRows(device))} - 1.5px))`
+            // A port is as large as its row on the device and its neighbours allow.
+            const { at: spots, pitch, flat } = layout(device)
+            const height = `min(14px, calc(${share(device.sizeInU / (flat ? 1 : portRows(device)))} - 2px))`, width = `min(13px, calc(${pitch}% - 2px))`
             return ports.map((port, p) => {
-              const at = portSpot(device, port)
+              const at = spots[p]
               const plug = plugOf(blueprint, game, d, port), cable = cableAt(blueprint, d, port)
               const chosen = sel?.device === d && sel.port === p
               // While a cable is being run, the ports that can take it glow and the rest fade.
               const target = pending && !chosen && !whyNot(blueprint, game, pending, { deviceIndex: d, port })
-              const look = chosen ? 'border-white ring-2 ring-white scale-125' : target ? 'border-white ring-2 ring-emerald-400 scale-125 motion-safe:animate-pulse' : `${plug ? 'border-gray-950' : 'border-dashed border-gray-500'} ${pending ? 'opacity-25' : ''}`
+              const look = chosen ? 'border-white ring-2 ring-white scale-125' : target ? 'border-white ring-2 ring-emerald-400 scale-125 motion-safe:animate-pulse' : `${plug ? 'border-gray-950' : 'border-dashed border-gray-400'} ${pending ? 'opacity-25' : ''}`
               return (
                 <button key={`${d}:${p}`} data-port={`${d}:${p}`} onPointerDown={() => down(d, p, port)} onClick={() => { if (began.current) began.current = false; else onPort(d, p) }} aria-pressed={chosen}
                   aria-label={`${nameOf(device)} at position ${device.positionIndex + 1}, port ${p + 1}, ${PORT_WORDS[port.type]}${plug ? '' : ', empty'}${cable >= 0 ? ', cabled' : ''}`}
-                  className={`absolute z-30 w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-[2px] border hover:scale-150 transition-transform touch-none cursor-crosshair before:absolute before:-inset-x-[3px] before:-inset-y-[2px] ${look} ${FOCUS}`}
-                  style={{ left: `${at.left}%`, top: share(at.top), height, background: plug ? PLUG_COLOURS[plug] : '#030712', boxShadow: cable >= 0 ? `0 0 0 2px ${css(blueprint.cables[cable].color)}` : undefined }} />
+                  className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border hover:scale-125 transition-transform touch-none cursor-crosshair before:absolute before:-inset-px ${look} ${FOCUS}`}
+                  style={{ left: `${at.left}%`, top: share(at.top), height, width, background: plug ? PLUG_COLOURS[plug] : '#111827', boxShadow: cable >= 0 ? `0 0 0 2px ${css(blueprint.cables[cable].color)}` : undefined }} />
               )
             })
           })}
@@ -545,7 +582,7 @@ export default function Blueprints() {
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col [color-scheme:dark]">
       <Navbar />
-      <main className="w-full max-w-[110rem] mx-auto p-3 grid gap-3 lg:h-[calc(100svh-65px)] lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_19rem] xl:grid-cols-[15rem_minmax(0,1fr)_22rem]">
+      <main className="w-full max-w-[86rem] mx-auto p-3 grid gap-3 lg:h-[calc(100svh-65px)] lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_19rem] xl:grid-cols-[15rem_minmax(0,1fr)_22rem]">
         <section className={`${column} p-3`}>
           <h1 className="text-base font-bold tracking-tight mb-1.5">Rack blueprints</h1>
           <h2 className="sr-only">Add a device</h2>
