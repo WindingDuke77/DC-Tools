@@ -7,7 +7,7 @@ import { FOCUS, FOCUS_INSET, INPUT, LABEL, PANEL, PRIMARY, QUIET, coins } from '
 import { openSave, saveBytes, verify } from '../save-editor/saveModel.js'
 import { addBlueprint, cleanBlueprint, listBlueprints, removeBlueprint } from './blueprintModel.js'
 import { DISK_SLOTS, RACK_POSITIONS, catalogue, firstFree, fits, itemOf, newDevice, priceOf, usedU } from './catalogue.js'
-import { HOLDERS, PLUGS, cableAt, connect, disconnect, endsOf, holderDepth, holderIndex, moduleAt, modules, plugOf, portDepth, portRows, portsOf, removeDevice, reroute, setModule, step, whyNot, wireServers } from './wiring.js'
+import { HOLDERS, PLUGS, cableAt, connect, disconnect, endsOf, holderDepth, holderIndex, moduleAt, modules, plugOf, portDepth, portRows, portsOf, removeDevice, reroute, setCard, setModule, step, whyNot, wireServers } from './wiring.js'
 import * as shared from './share.js'
 
 const ITEMS = catalogue(game)
@@ -262,7 +262,7 @@ function Rack({ blueprint, sel, pending, route, onDevice, onPort, onStart, onHol
 
 // ---- What is selected ----
 
-function DevicePanel({ device, canStep, onPatch, onStep, onRemove }) {
+function DevicePanel({ device, canStep, onPatch, onCard, onStep, onRemove }) {
   const item = itemOf(ITEMS, device)
   const [adding, setAdding] = useState(DISKS[0].itemId) // the drive a click on an empty slot puts in
   const slots = device.diskSlots ?? []
@@ -283,8 +283,8 @@ function DevicePanel({ device, canStep, onPatch, onStep, onRemove }) {
       </label>
       {item?.hba && (
         <label className="flex items-center gap-2.5 text-sm text-gray-200 cursor-pointer">
-          <input type="checkbox" checked={device.hasHBA} onChange={(e) => onPatch({ hasHBA: e.target.checked })} className={`w-4 h-4 accent-indigo-500 ${FOCUS}`} />
-          Fitted with an HBA card for storage
+          <input type="checkbox" checked={device.hasHBA} onChange={(e) => onCard(e.target.checked)} className={`w-4 h-4 accent-indigo-500 ${FOCUS}`} />
+          HBA card fitted: two storage ports
         </label>
       )}
       {item?.disks && (
@@ -663,7 +663,7 @@ export default function Blueprints() {
                 onModule={(type) => { try { setBlueprint((b) => setModule(b, game, sel.device, port, type)); say('') } catch (e) { say(`${e.message}.`) } }} />
             ) : device ? (
               <DevicePanel device={device} canStep={(direction) => step(devices, sel.device, direction, RACK_POSITIONS) !== devices}
-                onPatch={(changes) => patch(sel.device, changes)} onStep={(direction) => layout((now) => (now[sel.device] ? step(now, sel.device, direction, RACK_POSITIONS) : now))}
+                onPatch={(changes) => patch(sel.device, changes)} onCard={(fitted) => setBlueprint((b) => setCard(b, sel.device, fitted))} onStep={(direction) => layout((now) => (now[sel.device] ? step(now, sel.device, direction, RACK_POSITIONS) : now))}
                 onRemove={() => { setBlueprint((b) => removeDevice(b, sel.device)); select(null) }} />
             ) : (
               <div className="space-y-4">

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { catalogue, fits, newDevice } from './catalogue.js'
-import { HOLDERS, cableAt, connect, disconnect, holderDepth, holderIndex, moduleAt, plugOf, portDepth, portIndex, portRows, portsOf, removeDevice, reroute, setModule, sharedPlug, step, tidyRoute, whyNot, wireServers } from './wiring.js'
+import { HOLDERS, cableAt, connect, disconnect, holderDepth, holderIndex, moduleAt, plugOf, portDepth, portIndex, portRows, portsOf, removeDevice, reroute, setCard, setModule, sharedPlug, step, tidyRoute, whyNot, wireServers } from './wiring.js'
 import { example, fromPlannerRack } from './share.js'
 import { plan } from '../rack-calculator/engine/plan.js'
 import { cleanBlueprint, listBlueprints } from './blueprintModel.js'
@@ -167,4 +167,23 @@ test('no device draws more than two rows of ports to a position', () => {
     assert.ok(portRows(device) <= 2 * device.sizeInU, item.name)
     for (const port of portsOf(device)) assert.ok(portDepth(device, port) > 0 && portDepth(device, port) < device.sizeInU, item.name)
   }
+})
+
+test('an HBA card adds two storage ports, and a cable that goes takes its modules', () => {
+  // On every server that takes a card, its ports sit on the same row as the server's own.
+  for (const item of items.filter((i) => i.hba)) {
+    const device = { ...newDevice(item, 0), hasHBA: true }
+    assert.deepEqual(portsOf(device).map((p) => p.type), ['rj45', 'rj45', 'san', 'san'], item.name)
+    assert.equal(portRows(device), portRows(newDevice(item, 0)), item.name)
+  }
+  let b = setCard(rack(), 0, true)
+  b = connect(b, game, end(b, 0, 2), end(b, 5, 0))
+  b = connect(b, game, end(b, 2, 1), end(b, 3, portsOf(b.devices[3]).findIndex((p) => p.type === 'sfp')))
+  assert.deepEqual([b.cables.length, b.sfps.length], [2, 2])
+  assert.deepEqual(cleanBlueprint(b), b)
+  assert.equal(whyNot(b, game, end(b, 0, 3), end(b, 1, 0)), 'Storage fibre does not plug into copper')
+  assert.deepEqual([disconnect(b, 1).cables.length, disconnect(b, 1).sfps.length], [1, 0])
+  // Taking the card out takes the cable in its port, and leaves the other.
+  b = setCard(b, 0, false)
+  assert.deepEqual([b.devices[0].hasHBA, b.cables.length, portsOf(b.devices[0]).length], [false, 1, 2])
 })

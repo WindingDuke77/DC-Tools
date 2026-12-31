@@ -52,9 +52,9 @@ Open a Data Center `.save` file, change it, and download the result. The editor 
 Build a 47U rack from the game's devices and keep it as a blueprint. In the game a blueprint is a rack configuration from the Designer Room: the shop sells it and it arrives as a finished rack.
 
 - The whole editor fits one screen: the 47U rack scales to the height of the window
-- Servers, switches, routers, firewalls, patch panels and storage, placed by rack position, with labels and HBA cards
+- Servers, switches, routers, firewalls, patch panels and storage, placed by rack position, with labels and HBA cards. A card's two storage ports can be cabled like any other
 - Drives go into a storage box one slot at a time, in any mix of sizes
-- Every device shows its real ports. Drag from one port to another to run a cable: the ports that can take it light up, and an empty SFP or QSFP port gets the module the cable needs
+- Every device shows its real ports. Drag from one port to another to run a cable: the ports that can take it light up, and an empty SFP or QSFP port gets the module the cable needs. Removing a cable takes those modules out again
 - The rack has its cable holders on both rails. Cables take a tidy route along a rail, or pass the holders you click
 - Drag a device to a free spot, or step it up and down past its neighbours. Modules and cables move with it
 - One click cables every server to a switch, and any rack in the planner opens here as a wired blueprint

@@ -17,7 +17,11 @@ export const CABLE_COLOURS = {
 export const modules = (game) => Object.values(game.modules).map((m) => ({ type: m.itemId, name: m.name, cage: m.slot, plug: m.slot === 'qsfp' ? 'qsfp' : m.medium === 'copper' ? 'rj45' : 'fibre' }))
 
 // The ports of a device, in the game's own order: [{ x, y, z, type }], type one of rj45, sfp, qsfp, fibre, san.
-export const portsOf = (device) => data.devices.find((d) => d.kind === device.kind && d.prefabID === device.prefabID)?.ports ?? []
+// A server fitted with an HBA card has the card's two storage ports after its own.
+export function portsOf(device) {
+  const known = data.devices.find((d) => d.kind === device.kind && d.prefabID === device.prefabID)
+  return device.hasHBA && known?.card ? [...known.ports, ...known.card] : known?.ports ?? []
+}
 
 const near = (a, b) => Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.y - b.y) < 1e-3 && Math.abs(a.z - b.z) < 1e-3
 const at = (port) => ({ x: port.x, y: port.y, z: port.z })
@@ -26,7 +30,7 @@ const isEnd = (deviceIndex, port) => (index, position) => index === deviceIndex 
 export const moduleAt = (blueprint, deviceIndex, port) => blueprint.sfps.find((s) => isEnd(deviceIndex, port)(s.deviceIndex, s.portLocalPos))
 // The index of the cable plugged into this port, or -1.
 export const cableAt = (blueprint, deviceIndex, port) => blueprint.cables.findIndex((c) => isEnd(deviceIndex, port)(c.deviceIndexA, c.portLocalPosA) || isEnd(deviceIndex, port)(c.deviceIndexB, c.portLocalPosB))
-// The port of a device that a stored position names, as an index into portsOf, or -1 (an HBA card's port, say).
+// The port of a device that a stored position names, as an index into portsOf, or -1 for one this page does not know.
 export const portIndex = (device, position) => portsOf(device).findIndex((port) => near(port, position))
 
 // What a cable would meet at this port: rj45, fibre, qsfp or san, or null for a cage with no module in it.
@@ -122,7 +126,26 @@ export function connect(blueprint, game, a, b, colour, route) {
   return { ...blueprint, cables: [...blueprint.cables, cable] }
 }
 
-export const disconnect = (blueprint, cableIndex) => ({ ...blueprint, cables: blueprint.cables.filter((_, i) => i !== cableIndex) })
+// Take a cable out. The modules in its two ports go with it: a module left behind would decide what the next
+// cable to that port can be.
+export function disconnect(blueprint, cableIndex) {
+  const cable = blueprint.cables[cableIndex]
+  if (!cable) return blueprint
+  const ends = [isEnd(cable.deviceIndexA, cable.portLocalPosA), isEnd(cable.deviceIndexB, cable.portLocalPosB)]
+  return { ...blueprint, cables: blueprint.cables.filter((_, i) => i !== cableIndex), sfps: blueprint.sfps.filter((s) => !ends.some((end) => end(s.deviceIndex, s.portLocalPos))) }
+}
+
+// Fit a server's HBA card or take it out. The cables in the card's ports go with it.
+export function setCard(blueprint, index, fitted) {
+  const device = blueprint.devices[index]
+  const lost = fitted ? [] : portsOf({ ...device, hasHBA: true }).filter((port) => port.type === 'san')
+  const onCard = (deviceIndex, position) => deviceIndex === index && lost.some((port) => near(port, position))
+  return {
+    ...blueprint,
+    devices: blueprint.devices.map((d, i) => (i === index ? { ...d, hasHBA: fitted } : d)),
+    cables: blueprint.cables.filter((c) => !onCard(c.deviceIndexA, c.portLocalPosA) && !onCard(c.deviceIndexB, c.portLocalPosB)),
+  }
+}
 
 // Take a device out: its modules and cables go with it, and the others are renumbered to the shorter list.
 export function removeDevice(blueprint, index) {
