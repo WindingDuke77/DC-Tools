@@ -178,7 +178,7 @@ function Rack({ blueprint, sel, pending, route, onDevice, onPort, onStart, onHol
           onPointerDownCapture={() => { press.current = null; began.current = false; dragged.current = false }} onPointerUp={up}
           onClickCapture={(e) => { if (dragged.current) { dragged.current = false; e.stopPropagation() } }}
           onClick={(e) => { if (!e.target.closest('button, path')) onEmpty() }}>
-          {['left-0', 'right-0'].map((side) => <div key={side} aria-hidden="true" className={`absolute inset-y-0 ${side} w-[8%] rounded-sm bg-gray-900 border border-gray-800`} />)}
+          {['left-0', 'right-0'].map((side) => <div key={side} aria-hidden="true" className={`absolute inset-y-0 ${side} w-[8%] rounded-sm bg-gray-900 border border-gray-800`} style={blueprint.hasCustomColor ? { background: css(blueprint.rackColor) } : undefined} />)}
           {Array.from({ length: RACK_POSITIONS }, (_, position) => (
             <div key={position} aria-hidden="true" className="absolute border-b border-gray-900" style={{ top: share(position), height: share(1), left: `${BAY[0]}%`, right: `${100 - BAY[1]}%` }} />
           ))}
@@ -280,6 +280,7 @@ function DevicePanel({ device, canStep, onPatch, onCard, onStep, onRemove }) {
       <label className="block text-sm text-gray-200">
         Label
         <input value={device.label ?? ''} onChange={(e) => onPatch({ label: e.target.value.slice(0, 60) || null })} placeholder="None" className={`${INPUT} w-full mt-1`} />
+        <span className="block mt-1 text-xs text-gray-400">For this page and the people you share with. The game builds the device without it.</span>
       </label>
       {item?.hba && (
         <label className="flex items-center gap-2.5 text-sm text-gray-200 cursor-pointer">
@@ -639,6 +640,14 @@ export default function Blueprints() {
               Name in the shop
               <input value={blueprint.displayName} onChange={(e) => setBlueprint((b) => ({ ...b, displayName: e.target.value.slice(0, 60) }))} className={`${INPUT} w-full mt-1`} />
             </label>
+            <div className="mt-2 flex items-center gap-2 h-7">
+              <label className="flex items-center gap-2.5 text-sm text-gray-200 cursor-pointer">
+                <input type="checkbox" checked={blueprint.hasCustomColor} className={`w-4 h-4 accent-indigo-500 ${FOCUS}`}
+                  onChange={(e) => setBlueprint((b) => ({ ...b, hasCustomColor: e.target.checked, rackColor: e.target.checked ? fromHex('#4f46e5') : EMPTY.rackColor }))} />
+                Painted rack
+              </label>
+              {blueprint.hasCustomColor && <input type="color" aria-label="Rack colour" value={toHex(blueprint.rackColor)} onChange={(e) => setBlueprint((b) => ({ ...b, rackColor: fromHex(e.target.value) }))} className={`w-10 h-7 rounded bg-transparent cursor-pointer ${FOCUS}`} />}
+            </div>
             <p className="mt-2 text-xs text-gray-400 tabular-nums">{count(devices.length, 'device')}, {usedU(devices)} of {RACK_POSITIONS}U, {count(blueprint.sfps.length, 'module')}, {count(blueprint.cables.length, 'cable')}</p>
             <p className="text-sm text-gray-300">Shop price <span className="font-semibold text-gray-100 tabular-nums">{coins(priceOf(game, ITEMS, devices))} coins</span></p>
             <div className="flex gap-2 mt-2">
